@@ -45,7 +45,9 @@ def _try_oiio_load(path: str) -> tuple[np.ndarray, dict]:
         # Read as float32 regardless of the file's half/float storage — no
         # clipping, so HDR values above 1.0 survive. Clamping on load is what
         # destroys speculars and emissives before you ever see them.
-        pixels = inp.read_image(format="float32")
+        # L9.105: the TypeDesc goes POSITIONALLY. TypeDesc("float32") is UNKNOWN in OIIO, so format="float32" handed
+        # back the NATIVE type (half, raw uint32 ID passes, uint16 6682 instead of 0.102).
+        pixels = inp.read_image(oiio.FLOAT)
         if pixels is None:
             raise RuntimeError(f"OpenImageIO read failed for {path!r}: {inp.geterror()}")
         arr = np.asarray(pixels, dtype=np.float32)
