@@ -19,7 +19,10 @@ import {
   statusLine,
 } from "../../c2c_ui/index.js";
 
-const TARGETS = new Set(["NukeMax_EXRSequenceLoad", "NukeMax_EXRChannelRouter"]);
+const TARGETS = new Set(["NukeMax_EXRSequenceLoad", "NukeMax_EXRChannelRouter", "NukeMax_EXRSequenceSave"]);
+// L7.58: the writer previews the file its last run wrote (the first line of its text output), through the same
+// server-side OCIO display / view, exposure and channel controls; it has no upload and no path to type.
+const WRITERS = new Set(["NukeMax_EXRSequenceSave"]);
 const PATH_WIDGETS = ["path", "file_path", "filename", "exr_path"];
 const PANEL_MIN = 200;
 const HEADER_H = 92;
@@ -31,6 +34,12 @@ function chainOnRemoved(node, cleanup) {
     try { cleanup?.(); } catch (_e) { /* ignore */ }
     return orig?.apply(this, a);
   };
+}
+
+function previewPath(node) {
+  if (node._nmExrWriter) return String(node._nmExr?.written || "").trim();
+  const pw = findPathWidget(node);
+  return (pw && pw.value ? String(pw.value) : "").trim();
 }
 
 function findPathWidget(node) {
@@ -125,7 +134,7 @@ function attach(node) {
   uploadBtn.title =
     "Copy an EXR into ComfyUI's input folder and point this node at it. " +
     "Use this when the plate lives somewhere the server is not allowed to read.";
-  expRow.append(uploadBtn);
+  if (!node._nmExrWriter) expRow.append(uploadBtn);
 
   const frameRow = document.createElement("div");
   frameRow.style.display = "none";
@@ -170,10 +179,11 @@ function attach(node) {
     }
   };
 
+  const emptyHint = () => (node._nmExrWriter ? "Run the node to preview the file it writes" : "Set a path to preview");
+
   const refresh = () => {
-    const pw = findPathWidget(node);
-    const p = (pw && pw.value ? String(pw.value) : "").trim();
-    if (!p) { setMsg("Set a path to preview"); return; }
+    const p = previewPath(node);
+    if (!p) { setMsg(emptyHint()); return; }
     const q = new URLSearchParams({
       path: p,
       frame: state.seq ? String(state.frameSlider?.querySelector("input")?.value ?? "0") : "-1",
@@ -221,10 +231,9 @@ function attach(node) {
   };
 
   const loadInfo = async () => {
-    const pw = findPathWidget(node);
-    const p = (pw && pw.value ? String(pw.value) : "").trim();
+    const p = previewPath(node);
     if (!p) {
-      setMsg("Set a path to preview");
+      setMsg(emptyHint());
       titleLine.setText("no file");
       return;
     }
@@ -345,7 +354,7 @@ function attach(node) {
   state.refresh = refresh;
   state.loadInfo = loadInfo;
 
-  const pw = findPathWidget(node);
+  const pw = node._nmExrWriter ? null : findPathWidget(node);
   if (pw) {
     const orig = pw.callback;
     pw.callback = function (...a) {
@@ -390,6 +399,20 @@ app.registerExtension({
   name: "NukeMax.EXRPreview",
   async beforeRegisterNodeDef(nodeType, nodeData) {
     if (!TARGETS.has(nodeData.name)) return;
+    if (WRITERS.has(nodeData.name)) {
+      nodeType.prototype._nmExrWriter = true;
+      const origExec = nodeType.prototype.onExecuted;
+      nodeType.prototype.onExecuted = function (message) {
+        const r = origExec?.apply(this, arguments);
+        const t = message?.text?.[0];
+        const st = this._nmExr;
+        if (st && typeof t === "string" && t.trim()) {
+          st.written = t.split(/\r?\n/)[0].trim();
+          st.loadInfo?.();
+        }
+        return r;
+      };
+    }
     const orig = nodeType.prototype.onNodeCreated;
     nodeType.prototype.onNodeCreated = function () {
       const r = orig?.apply(this, arguments);
