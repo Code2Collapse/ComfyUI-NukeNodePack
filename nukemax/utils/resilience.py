@@ -115,9 +115,18 @@ def resilient(cls=None, *, on_error: str = "raise"):
         cls.IS_CHANGED = IS_CHANGED
 
     original = getattr(cls, fn_name)
+    from ..types.guard import bound_values, check_inputs, custom_inputs
+    try:
+        import inspect as _inspect
+        _sig = _inspect.signature(original)
+    except (TypeError, ValueError):
+        _sig = None
 
     @functools.wraps(original)
     def wrapped(self, *args, **kwargs):
+        # L7.08: a wrong object on a NukeMax custom-type input is refused here, in words, before any maths
+        if custom_inputs(cls):
+            check_inputs(cls, bound_values(_sig, self, args, kwargs))
         try:
             with torch.inference_mode():
                 return original(self, *args, **kwargs)
@@ -147,6 +156,7 @@ def resilient(cls=None, *, on_error: str = "raise"):
             return tuple(out)
 
     setattr(cls, fn_name, wrapped)
+    cls._nm_type_guarded = True
     return cls
 
 

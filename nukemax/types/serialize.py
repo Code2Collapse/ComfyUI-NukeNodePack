@@ -54,7 +54,8 @@ _TYPE_REGISTRY = {
 
 def _enc_tensor(t: torch.Tensor) -> str:
     buf = io.BytesIO()
-    torch.save(t.detach().cpu().contiguous(), buf)
+    # L7.08: clone - a view (one frame sliced from a batch) is contiguous, yet torch.save writes its whole storage
+    torch.save(t.detach().cpu().clone(), buf)
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
@@ -98,8 +99,18 @@ def _dec_value(v: Any) -> Any:
     return v
 
 
+def _describe(obj: Any) -> str:
+    if isinstance(obj, torch.Tensor):
+        return f"a tensor of shape {list(obj.shape)} ({obj.dtype})"
+    if isinstance(obj, dict):
+        return f"a dict with keys {sorted(map(str, obj))[:6]}"
+    return f"a {type(obj).__name__}"
+
+
 def _to_dict(obj: Any) -> dict:
-    assert is_dataclass(obj)
+    if isinstance(obj, type) or not is_dataclass(obj) or type(obj).__name__ not in _TYPE_REGISTRY:
+        raise TypeError(f"serialize() takes a NukeMax data object ({', '.join(sorted(_TYPE_REGISTRY))}); it got "
+                        f"{_describe(obj)}. Wire the matching NukeMax output into it.")
     d: dict[str, Any] = {"__type__": type(obj).__name__}
     for f in fields(obj):
         d[f.name] = _enc_value(getattr(obj, f.name))
@@ -107,9 +118,13 @@ def _to_dict(obj: Any) -> dict:
 
 
 def _from_dict(d: dict) -> Any:
-    tname = d.pop("__type__")
-    cls = _TYPE_REGISTRY[tname]
-    kwargs = {k: _dec_value(v) for k, v in d.items()}
+    # L7.08: never pop from the caller's payload (a second decode of the same dict returned plain dicts)
+    tname = d.get("__type__")
+    cls = _TYPE_REGISTRY.get(tname)
+    if cls is None:
+        raise ValueError(f"This payload is a {tname!r}, which is not a NukeMax type this version knows "
+                         f"({', '.join(sorted(_TYPE_REGISTRY))}). Was it written by another pack or a newer NukeMax?")
+    kwargs = {k: _dec_value(v) for k, v in d.items() if k != "__type__"}
     # Tuples that became lists need to round-trip as tuples for frozen dataclasses
     # that declare Tuple types.
     if cls is LightRig:

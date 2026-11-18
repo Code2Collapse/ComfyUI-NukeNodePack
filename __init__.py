@@ -74,6 +74,19 @@ for mod_name in _ECOSYSTEMS:
     except Exception as exc:  # noqa: BLE001
         log.warning("[NukeMax] failed to import %s: %s", mod_name, exc)
 
+# L7.08: every node with a NukeMax custom-type input refuses a wrong object in words before its maths runs
+# (@resilient nodes already do; this covers the rest). Guarded: the check must never cost the pack its nodes.
+try:
+    from .nukemax.types.guard import guard_class as _nm_guard_class
+
+    for _nm_cls in list(NODE_CLASS_MAPPINGS.values()):
+        try:
+            _nm_guard_class(_nm_cls)
+        except Exception as _nm_exc:  # noqa: BLE001
+            log.warning("[NukeMax] input type check not installed on %s: %s", _nm_cls, _nm_exc)
+except Exception as _nm_exc:  # noqa: BLE001
+    log.warning("[NukeMax] input type checks not installed: %s", _nm_exc)
+
 # Tell ComfyUI where to find our JS.
 WEB_DIRECTORY = "./web"
 
