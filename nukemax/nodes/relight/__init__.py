@@ -14,6 +14,7 @@ fully math-driven and work on any `MATERIAL_SET`, regardless of source.
 """
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import torch
@@ -174,7 +175,9 @@ class LightRigBuilder:
 
 @resilient
 class ThreePointRelight:
-    DESCRIPTION = "Relight a MATERIAL_SET with a LIGHT_RIG using a Lambert+Phong shader and optional Reinhard tonemap."
+    DESCRIPTION = ("Relight a MATERIAL_SET with a LIGHT_RIG using a Lambert+Phong shader and optional Reinhard tonemap; "
+                   "optionally add image-based light from an environment (a chrome-ball photo unwrapped by HDR 360 "
+                   "Generate, or an HDRI).")
     CATEGORY = "NukeMax/Relight"
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
@@ -195,13 +198,32 @@ class ThreePointRelight:
                 "fov_deg": ("FLOAT", {"default": 50.0, "min": 5.0, "max": 170.0, "tooltip": "Camera vertical field-of-view in degrees used to reconstruct view rays."}),
                 "tonemap": ("BOOLEAN", {"default": True, "tooltip": "Apply a Reinhard tonemap before returning sRGB."}),
             },
+            # L7.63 (owner 2026-10-08, "chromeball (light probe) type"): image-based light, appended - old saves and
+            # prompts without it render as before.
+            "optional": {
+                "environment": ("IMAGE", {"tooltip": "Light the subject with a real environment: an equirectangular "
+                                          "panorama in LINEAR light, e.g. a chrome-ball photo unwrapped by HDR 360 "
+                                          "Generate (projection Mirror_Ball), or an HDRI. Adds diffuse light from "
+                                          "every direction (9-term spherical harmonics) on top of the rig. An sRGB "
+                                          "photo: convert it to linear first (Color Space Convert)."}),
+                "environment_strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 64.0, "step": 0.01,
+                                                   "tooltip": "Multiplier on the environment light (1 = as captured)."}),
+                "environment_rotation": ("FLOAT", {"default": 0.0, "min": -180.0, "max": 180.0, "step": 1.0,
+                                                   "tooltip": "Turn the environment around the vertical axis, in "
+                                                              "degrees."}),
+            },
         }
 
-    def execute(self, materials, rig, fov_deg, tonemap):
+    def execute(self, materials, rig, fov_deg, tonemap, environment=None, environment_strength=1.0,
+                environment_rotation=0.0):
         rgb = shading.shade_lambert_phong(
             albedo=materials.albedo, normal=materials.normal, depth=materials.depth,
             rig=rig, roughness=materials.roughness, fov_deg=fov_deg,
         )
+        if environment is not None and float(environment_strength) > 0.0:
+            require_image_bhwc(environment)
+            E = shading.environment_irradiance(environment[..., :3], materials.normal, float(environment_rotation))
+            rgb = rgb + materials.albedo * E * (float(environment_strength) / math.pi)
         if tonemap:
             # Reinhard
             rgb = rgb / (1 + rgb)
