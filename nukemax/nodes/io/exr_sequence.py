@@ -332,6 +332,22 @@ def _seq_info(template, frames, t, reader):
                         "n_channels": int(t.shape[-1])}, indent=2)
 
 
+def _writer_dir(output_dir: str, who: str, default: str) -> str:
+    """L9.291: where EXR Sequence Save / ProRes Save write. They joined output_dir to the server's WORKING directory, so
+    the default 'output/exr' landed wherever ComfyUI was started from. Now a relative folder lives under ComfyUI's
+    output folder (a leading 'output/' means that folder, so saved defaults keep landing where they did on a standard
+    install) and may not climb out; an absolute folder follows the readers' rule (_safe_write.resolve_dir)."""
+    from ._safe_write import resolve_dir
+    raw = str(output_dir or "").strip() or default
+    if not os.path.isabs(raw):
+        parts = raw.replace("\\", "/").split("/")
+        if parts and parts[0].lower() == "output":
+            raw = "/".join(parts[1:]) or "."
+    path = resolve_dir(raw, who, default=".")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
 @resilient
 class EXRSequenceSave:
     DESCRIPTION = ("Nuke Write: save an IMAGE batch as an EXR sequence (filename %04d "
@@ -399,7 +415,7 @@ class EXRSequenceSave:
                                 metadata_json=metadata_json, aov_alpha=aov_alpha)
             last = json.loads(info)["frames"][-1]["path"] if image.shape[0] else ""
             return {"ui": {"text": [last]}, "result": (image, last, info)}
-        os.makedirs(output_dir.strip(), exist_ok=True)
+        out_dir = _writer_dir(output_dir, "EXR Sequence Save", "output/exr")
         use_half = "16f" in bit_depth
         last = ""
         notes = []
@@ -413,7 +429,7 @@ class EXRSequenceSave:
                 base = base.replace(".exr", f"{cs_tag}.exr") if base.lower().endswith(".exr") else base + cs_tag
             if not base.lower().endswith(".exr"):
                 base += ".exr"
-            last = os.path.join(output_dir.strip(), base)
+            last = os.path.join(out_dir, base)
             if use_oiio_writer and passes is not None and getattr(passes, "passes", None):
                 # L9.39: the beauty was not written at all, every frame got the bundle's (single-frame) passes
                 # without saying so, and the file was always 32-bit float whatever oiio_bit_depth said.
@@ -523,7 +539,7 @@ class ProResSave:
         require_image_bhwc(images)
         from ...utils.ocio_convert import apply_colorspace_convert
         images = apply_colorspace_convert(images, ocio_input_colorspace, ocio_output_colorspace)
-        os.makedirs(output_dir.strip(), exist_ok=True)
+        out_dir = _writer_dir(output_dir, "ProRes Save", "output/mov")
         if format == "Animated WebP":
             ext = ".webp"
         elif format == "Animated GIF":
@@ -531,7 +547,7 @@ class ProResSave:
         else:
             ext = ".mp4" if format.startswith("MP4") else ".mov"
         fname = filename if filename.lower().endswith(ext) else filename + ext
-        path = os.path.join(output_dir.strip(), fname)
+        path = os.path.join(out_dir, fname)
         if format in _PRORES_PROFILES:
             profile, is_4444 = _PRORES_PROFILES[format]
             self._write_prores(images, path, fps, profile, is_4444)
