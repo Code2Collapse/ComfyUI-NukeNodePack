@@ -108,7 +108,7 @@ function plotColours() {
     well: g("--cu-sunken", "#0c0d23"),
     accent: g("--cu-accent", "#b494ff"),
     warn: g("--cu-warn", "#ffd166"),
-    dim: g("--cu-ink-dim", "#6f6d9b"),
+    dim: g("--cu-ink-dim", "#9593c4"),
     grid: g("--cu-edge", "#2a2a57"),
   };
 }

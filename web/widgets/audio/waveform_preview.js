@@ -39,7 +39,7 @@ function plotColours() {
     bg: g("--cu-sunken", "#0c0d23"),
     grid: g("--cu-edge", "#2a2a57"),
     accent: g("--cu-accent", "#b494ff"),
-    dim: g("--cu-ink-dim", "#6f6d9b"),
+    dim: g("--cu-ink-dim", "#9593c4"),
     panel: g("--cu-panel", "#1e1f47"),
     ink: g("--cu-ink-soft", "#bab7db"),
   };

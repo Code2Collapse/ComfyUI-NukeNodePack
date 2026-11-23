@@ -60,7 +60,7 @@ function plotColours() {
     grid: g("--cu-edge", "#2a2a57"),
     curve: g("--cu-warn", "#ffd166"),
     accent: g("--cu-accent", "#b494ff"),
-    dim: g("--cu-ink-dim", "#6f6d9b"),
+    dim: g("--cu-ink-dim", "#9593c4"),
     warn: g("--cu-danger", "#f87171"),
   };
 }

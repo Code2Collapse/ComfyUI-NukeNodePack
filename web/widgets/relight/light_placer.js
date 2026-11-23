@@ -76,7 +76,7 @@ function sphereStyles() {
     edge: g("--cu-edge", "#2a2a57"),
     sunken: g("--cu-sunken", "#0c0d23"),
     ink: g("--cu-ink", "#e8e6f7"),
-    dim: g("--cu-ink-dim", "#6f6d9b"),
+    dim: g("--cu-ink-dim", "#9593c4"),
     grid: g("--cu-edge", "#2a2a57"),
     accent: g("--cu-accent", "#b494ff"),
   };
@@ -276,18 +276,19 @@ function createLightRigWidget(node) {
     dot.style.touchAction = "none";
     dot.style.boxShadow = "0 0 0 1px rgba(0,0,0,.55)";
     dot.title = `${L.name} — drag to aim`;
+    // L9.321 (matrix D7): the name tag was a CHILD of the dot, so its ground was the light's own colour (white text on
+    // the key light's cream measured 1.1:1). It is the dot's sibling now, placed beside the dot in render(): its
+    // ground is the sphere it is drawn on.
     const tag = document.createElement("span");
     tag.style.position = "absolute";
-    tag.style.left = "calc(100% + 5px)";
-    tag.style.top = "50%";
     tag.style.transform = "translateY(-50%)";
     tag.style.font = "10px ui-monospace,monospace";
     tag.style.whiteSpace = "nowrap";
     tag.style.pointerEvents = "none";
     tag.style.textShadow = "0 1px 2px rgba(0,0,0,.85)";
     tag.textContent = L.name;
-    dot.appendChild(tag);
     sphere.appendChild(dot);
+    sphere.appendChild(tag);
     dotEls.push({ dot, tag });
     wireDot(i, dot);
   }
@@ -327,6 +328,8 @@ function createLightRigWidget(node) {
       const d = isSel ? 18 : 12;
       dot.style.left = px + "px";
       dot.style.top = py + "px";
+      tag.style.left = (px + d / 2 + 5) + "px";
+      tag.style.top = py + "px";
       dot.style.width = d + "px";
       dot.style.height = d + "px";
       dot.style.background = rgbCss(L.color);

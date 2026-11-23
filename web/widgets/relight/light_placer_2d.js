@@ -34,6 +34,7 @@ const NODE_NAME = "NukeMax_ReLight2D";
 const STATE = "_nmxLight2D";
 const PANEL_MIN = 210;
 const NODE_MIN_W = 380;
+const FOOT_GAP = 5;
 
 const LIGHTS = [
   {
@@ -70,7 +71,7 @@ function theme() {
     sunken: g("--cu-sunken", "#0c0d23"),
     edge: g("--cu-edge", "#2a2a57"),
     ink: g("--cu-ink", "#e8e6f7"),
-    dim: g("--cu-ink-dim", "#6f6d9b"),
+    dim: g("--cu-ink-dim", "#9593c4"),
     onAccent: g("--cu-on-accent", "#07081a"),
   };
 }
@@ -89,6 +90,8 @@ function build(node) {
   stage.style.touchAction = "none";
   stage.style.overflow = "hidden";
   stage.style.borderRadius = "6px";
+  stage.style.boxSizing = "border-box";
+  stage.style.margin = "0 auto";
 
   const grid = document.createElement("div");
   grid.style.position = "absolute";
@@ -119,7 +122,7 @@ function build(node) {
   foot.style.justifyContent = "space-between";
   foot.style.gap = "8px";
   foot.style.flexWrap = "wrap";
-  foot.style.marginTop = "5px";
+  foot.style.marginTop = `${FOOT_GAP}px`;
   foot.append(hintLine.el, readoutLine.el);
 
   const body = document.createElement("div");
@@ -159,13 +162,18 @@ function build(node) {
     dot.style.boxShadow = "0 0 0 1px #0006, 0 1px 4px #0008";
     dot.style.background = L.colour;
     dot.title = `Light ${L.n} — drag to place`;
+    // L9.321: the light's number is drawn ON its dot, so it is the dot's child (it was the stage's: its ground read as
+    // the dark stage, dark-on-dark 1.0:1, while it really sits on the light's colour). It inherits the dot's opacity.
     const tag = document.createElement("div");
     tag.style.position = "absolute";
+    tag.style.left = "50%";
+    tag.style.top = "50%";
     tag.style.transform = "translate(-50%,-50%)";
     tag.style.pointerEvents = "none";
     tag.style.font = "600 9px ui-monospace,monospace";
     tag.textContent = String(L.n);
-    stage.append(outer, inner, dot, tag);
+    dot.appendChild(tag);
+    stage.append(outer, inner, dot);
     st.rings.push({ L, outer, inner });
     st.dots.push({ L, dot, tag });
 
@@ -232,6 +240,29 @@ function build(node) {
     end(ev);
   });
 
+  // L9.321 (matrix D2): the stage was as wide as the panel and as tall as the clip aspect made it, so a 16:9 stage on a
+  // 380 px node plus the title and the two status lines needed ~260 px of the 210 px panel: the status line sat below
+  // the node edge. The stage is now the largest box of the clip's aspect that fits beside the title and the status
+  // lines (any aspect, any node width); the light positions are fractions of the stage, so nothing else moves.
+  function fitStage() {
+    const a = aspect();
+    const availW = body.clientWidth;
+    if (!availW || !root.clientHeight) {                         // not laid out yet (hidden / below the LOD zoom)
+      const w0 = availW || 320;
+      return { w: w0, h: w0 / a };
+    }
+    const rr = root.getBoundingClientRect();
+    const k = root.offsetHeight ? rr.height / root.offsetHeight : 1;   // classic scales DOM widgets with the zoom
+    const top = (stage.getBoundingClientRect().top - rr.top) / (k || 1);
+    const availH = root.clientHeight - top - foot.offsetHeight - FOOT_GAP;
+    const h = Math.max(40, Math.min(availW / a, availH));
+    const w = Math.min(availW, h * a);
+    stage.style.aspectRatio = "";
+    stage.style.width = `${Math.floor(w)}px`;
+    stage.style.height = `${Math.floor(h)}px`;
+    return { w: Math.floor(w), h: Math.floor(h) };
+  }
+
   function render() {
     const t = theme();
     stage.style.background = t.sunken;
@@ -239,10 +270,7 @@ function build(node) {
     hintLine.el.style.color = t.dim;
     readoutLine.el.style.color = t.ink;
 
-    const r = stage.getBoundingClientRect();
-    const w = r.width || 320;
-    stage.style.aspectRatio = String(aspect());
-    const h = w / aspect();
+    const { w, h } = fitStage();
     grid.style.backgroundImage =
       "linear-gradient(#ffffff0d 1px,transparent 1px),linear-gradient(90deg,#ffffff0d 1px,transparent 1px)";
     grid.style.backgroundSize = `${w / 8}px ${h / 8}px`;
@@ -281,10 +309,8 @@ function build(node) {
       const y = Number(W(L.y)?.value ?? 0.5) * 100;
       dot.style.left = `${x}%`;
       dot.style.top = `${y}%`;
-      tag.style.left = `${x}%`;
-      tag.style.top = `${y}%`;
       dot.style.opacity = on ? "1" : "0.28";
-      tag.style.opacity = on ? "1" : "0.3";
+      dot.setAttribute("aria-disabled", String(!on));     // beyond num_light_sources: not draggable, not used
       tag.style.color = t.onAccent;
     }
 
@@ -316,8 +342,9 @@ function build(node) {
 
   if (node.size[0] < NODE_MIN_W) node.size[0] = NODE_MIN_W;
 
+  // the panel, not the stage: the stage's size is set by render() now, so it never changes on its own
   const ro = new ResizeObserver(() => render());
-  ro.observe(stage);
+  ro.observe(root);
 
   chainOnRemoved(node, () => {
     try { st._detach?.(); } catch (_e) { /* ignore */ }
