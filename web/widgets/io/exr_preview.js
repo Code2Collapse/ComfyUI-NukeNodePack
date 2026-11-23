@@ -161,7 +161,13 @@ function attach(node) {
     const w = Math.max(120, (width || node.size?.[0] || 320) - 20);
     const ar = state.info?.width
       ? state.info.height / state.info.width : 9 / 16;
-    return [width, Math.max(PANEL_MIN, HEADER_H + Math.round(w * ar))];
+    // Everything above / below the picture, measured: the EV and Frame rows appear only after a file loads, and a fixed
+    // HEADER_H left the picture under the node's bottom edge in the classic renderer (L7.58 live 2026-11-23).
+    // Falls back to HEADER_H while the panel is not laid out yet (offsetHeight 0).
+    const measured = [row1, controlsRow, expRow, frameRow, msgLine.el]
+      .reduce((sum, el) => sum + (el && el.offsetParent !== null ? el.offsetHeight + 4 : 0), 0);
+    const chrome = measured > 0 ? Math.max(HEADER_H, measured + 12) : HEADER_H;
+    return [width, Math.max(PANEL_MIN, chrome + Math.round(w * ar))];
   }
 
   const panelWidget = mountPanel(node, "exr_preview", root, { minHeight: PANEL_MIN });
@@ -225,6 +231,17 @@ function attach(node) {
       onChange,
     });
     const sel = row.querySelector("select");
+    // A <select> will not shrink below its longest option without min-width 0: long OCIO view names
+    // ("ACES 2.0 - SDR 100 nits (Rec.709)") pushed Display / View past the node edge (L7.58 live 2026-11-23).
+    // Canonical fix for every c2c_ui select belongs in CNP js/c2c_ui/theme.js (ledger follow-up).
+    if (sel) {
+      // the select, its control wrapper and the row must all be allowed to shrink (the theme's flex rules only
+      // apply under a .c2c-ui root, which this panel does not have)
+      Object.assign(sel.style, { minWidth: "0", maxWidth: "100%", width: "100%" });
+      if (sel.parentElement) Object.assign(sel.parentElement.style, { flex: "1 1 auto", minWidth: "0" });
+      Object.assign(row.style, { flex: "1 1 auto", minWidth: "0", maxWidth: "100%" });
+      Object.assign(rowEl.style, { minWidth: "0", maxWidth: "100%" });
+    }
     if (sel && title) sel.title = title;
     rowEl.appendChild(row);
     return row;
@@ -312,7 +329,9 @@ function attach(node) {
             "thing you would do on a Nuke viewer to find detail hiding in the blacks or " +
             "check what is really clipped in the highlights.";
         }
-        expRow.insertBefore(expSlider, uploadBtn);
+        // Writers have no Upload button in this row (line ~137): insertBefore(x, notAChild) throws, which left the
+        // writer preview without its EV slider (L7.58 live check 2026-11-23). Insert before it only when it is there.
+        expRow.insertBefore(expSlider, uploadBtn.parentNode === expRow ? uploadBtn : null);
         state.expSlider = expSlider;
       }
 
