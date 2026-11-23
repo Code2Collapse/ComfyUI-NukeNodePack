@@ -210,6 +210,21 @@ app.registerExtension({
     });
     api.addEventListener("execution_success", finish);
 
+    // L7.126: the end events can be lost (websocket reconnect, server restart). A queue that reports nothing left,
+    // or the start of the next prompt, means nothing of ours is running any more: a chip still saying "running…"
+    // is stale. The outcome is unknown, so it says "ended" and never claims success.
+    const clearStale = () => {
+      running = null;
+      forEachNode((n) => {
+        const st = n[ST];
+        if (st && st.status?.textContent === "running…") setStatus(st, "ended", "");
+      });
+    };
+    api.addEventListener("status", ({ detail }) => {
+      if (detail?.exec_info?.queue_remaining === 0) clearStale();
+    });
+    api.addEventListener("execution_start", clearStale);
+
     // Execution error: this is the whole point of the kit.
     api.addEventListener("execution_error", ({ detail }) => {
       const node = findNodeByExecId(detail?.node_id);
@@ -222,11 +237,12 @@ app.registerExtension({
       node.setDirtyCanvas(true, true);
     });
 
-    api.addEventListener("execution_interrupted", () => {
-      forEachNode((n) => {
-        const st = n[ST];
-        if (st && st.t0) setStatus(st, "cancelled", "");
-      });
+    // L7.126: only the node that was running is cancelled; nodes that finished before the interrupt keep "ran in".
+    api.addEventListener("execution_interrupted", ({ detail } = {}) => {
+      const node = running || (detail?.node_id != null ? findNodeByExecId(detail.node_id) : null);
+      const st = node && node[ST];
+      if (st) setStatus(st, "cancelled", "");
+      running = null;
     });
   },
 });
