@@ -58,7 +58,7 @@ class ColorLookup:
                                     "tooltip": _CURVE_HELP})
         return {
             "required": {
-                "image": ("IMAGE", {}),
+                "image": ("IMAGE", {"tooltip": "Input image batch to grade through master and per-channel lookup curves."}),
                 "master": curve(),
                 "red": curve(),
                 "green": curve(),
@@ -67,7 +67,7 @@ class ColorLookup:
                 "mix": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,
                                   "tooltip": "Dissolve the result back toward the input."}),
             },
-            "optional": {"mask": ("MASK", {})},
+            "optional": {"mask": ("MASK", {"tooltip": "Optional mask controlling where the lookup curve grade is blended in."})},
         }
 
     @staticmethod
@@ -126,7 +126,7 @@ class SoftClip:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE", {}),
+                "image": ("IMAGE", {"tooltip": "Input image batch to apply soft highlight/shadow rolloff to."}),
                 "knee": ("FLOAT", {"default": 1.0, "min": -10.0, "max": 100.0, "step": 0.01,
                                    "tooltip": "Values below this are passed through unchanged."}),
                 "ceiling": ("FLOAT", {"default": 4.0, "min": -10.0, "max": 1000.0, "step": 0.1,
@@ -134,12 +134,14 @@ class SoftClip:
                                                  "Must be greater than 'knee'."}),
                 "roll_shadows": ("BOOLEAN", {"default": False,
                                              "tooltip": "Mirror the rolloff below 'shadow_knee'."}),
-                "shadow_knee": ("FLOAT", {"default": 0.0, "min": -100.0, "max": 10.0, "step": 0.01}),
+                "shadow_knee": ("FLOAT", {"default": 0.0, "min": -100.0, "max": 10.0, "step": 0.01,
+                                          "tooltip": "Values above this are unaffected by shadow rolloff when roll_shadows is on. Raising it starts rolling off shadows higher."}),
                 "floor": ("FLOAT", {"default": -1.0, "min": -1000.0, "max": 10.0, "step": 0.1,
                                     "tooltip": "Lower asymptote. Must be less than 'shadow_knee'."}),
-                "mix": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
+                "mix": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,
+                                  "tooltip": "Dissolve the soft-clipped result back toward the original image. Raising it increases the effect; 0 bypasses."}),
             },
-            "optional": {"mask": ("MASK", {})},
+            "optional": {"mask": ("MASK", {"tooltip": "Optional mask controlling where the soft clip is applied."})},
         }
 
     @staticmethod
@@ -193,22 +195,23 @@ class HueCorrect:
 
     @classmethod
     def INPUT_TYPES(cls):
-        gain = lambda: ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01})
+        gain = lambda tt: ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": tt})
         return {
             "required": {
-                "image": ("IMAGE", {}),
+                "image": ("IMAGE", {"tooltip": "Input image batch to adjust by hue bucket."}),
                 "target": (("saturation", "luminance"), {"default": "saturation",
                            "tooltip": "saturation = chroma gain about Rec.709 luma; "
                                       "luminance = overall gain on that hue."}),
-                "red": gain(),
-                "yellow": gain(),
-                "green": gain(),
-                "cyan": gain(),
-                "blue": gain(),
-                "magenta": gain(),
-                "mix": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
+                "red": gain("Gain on red hues (0 deg). Raising it boosts saturation or luminance in reds; lowering it reduces them."),
+                "yellow": gain("Gain on yellow hues (60 deg). Raising it boosts saturation or luminance in yellows; lowering it reduces them."),
+                "green": gain("Gain on green hues (120 deg). Raising it boosts saturation or luminance in greens; lowering it reduces them."),
+                "cyan": gain("Gain on cyan hues (180 deg). Raising it boosts saturation or luminance in cyans; lowering it reduces them."),
+                "blue": gain("Gain on blue hues (240 deg). Raising it boosts saturation or luminance in blues; lowering it reduces them."),
+                "magenta": gain("Gain on magenta hues (300 deg). Raising it boosts saturation or luminance in magentas; lowering it reduces them."),
+                "mix": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,
+                                  "tooltip": "Dissolve the hue correction back toward the original image. Raising it increases the effect; 0 bypasses."}),
             },
-            "optional": {"mask": ("MASK", {})},
+            "optional": {"mask": ("MASK", {"tooltip": "Optional mask controlling where the hue correction is applied."})},
         }
 
     def execute(self, image, target, red, yellow, green, cyan, blue, magenta, mix, mask=None):

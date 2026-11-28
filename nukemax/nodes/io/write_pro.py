@@ -130,35 +130,35 @@ class NukeMax_Write:
         fmts = available_formats()
         return {
             "required": {
-                "image": ("IMAGE",),
+                "image": ("IMAGE", {"tooltip": "Image batch to write as stills, a numbered sequence, or a movie."}),
                 "format": (fmts, {"default": "png" if "png" in fmts else fmts[0], "tooltip": "Only what this "
                                   "machine can write is listed."}),
-                "output_dir": ("STRING", {"default": DEFAULT_DIR}),
-                "filename": ("STRING", {"default": "shot"}),
+                "output_dir": ("STRING", {"default": DEFAULT_DIR, "tooltip": "Destination folder (relative to ComfyUI's output directory, or an absolute path)."}),
+                "filename": ("STRING", {"default": "shot", "tooltip": "Base name for the output file or frame sequence."}),
                 "bit_depth": (list(DEPTHS), {"default": "auto", "tooltip": "auto: EXR half, DPX 10-bit, TIFF 16-bit, "
                                              "PNG / JPEG 8-bit, a movie its codec's own."}),
-                "compression": (list(COMPRESSION), {"default": "auto"}),
+                "compression": (list(COMPRESSION), {"default": "auto", "tooltip": "Compression codec for still formats; 'auto' picks zip (or jpeg/none where appropriate)."}),
                 "quality": ("INT", {"default": 90, "min": 1, "max": 100, "tooltip": "JPEG and H.264."}),
-                "frame_pattern": (list(SW.PATTERNS), {"default": SW.PATTERNS[0]}),
-                "frame_start": ("INT", {"default": 1001, "min": -999999, "max": 9999999}),
-                "padding": ("INT", {"default": 4, "min": 1, "max": 10}),
+                "frame_pattern": (list(SW.PATTERNS), {"default": SW.PATTERNS[0], "tooltip": "Naming pattern for numbered sequences (e.g. name.####.ext or name_####.ext)."}),
+                "frame_start": ("INT", {"default": 1001, "min": -999999, "max": 9999999, "tooltip": "First frame number when frame_numbers is empty. Raising or lowering it shifts the sequence numbering."}),
+                "padding": ("INT", {"default": 4, "min": 1, "max": 10, "tooltip": "Minimum zero-padded digit count for frame numbers. Raising it adds leading zeros (e.g. 4 gives 1001 or 0001)."}),
                 "fps": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1000.0, "step": 0.001, "tooltip": "0 = the "
                                   "metadata's rate, else 24. 23.976 is written exactly (24000/1001)."}),
-                "versioning": (list(VERSIONING), {"default": VERSIONING[0]}),
-                "overwrite": ("BOOLEAN", {"default": False}),
-                "sidecar": ("BOOLEAN", {"default": True}),
+                "versioning": (list(VERSIONING), {"default": VERSIONING[0], "tooltip": "Write into a new versioned name_v### folder/file or use plain names directly in output_dir."}),
+                "overwrite": ("BOOLEAN", {"default": False, "tooltip": "Allow overwriting existing files; when off, any collision refuses to overwrite."}),
+                "sidecar": ("BOOLEAN", {"default": True, "tooltip": "Write a <name>.manifest.json sidecar alongside the output listing SHA-256 hashes and metadata."}),
             },
             "optional": {
-                "alpha": ("MASK",),
+                "alpha": ("MASK", {"tooltip": "Optional alpha mask written as the fourth channel for formats that support alpha."}),
                 "audio": ("AUDIO", {"tooltip": "A movie: muxed in (a still / sequence: ignored, said)."}),
-                "metadata": ("STRING", {"forceInput": True}),
+                "metadata": ("STRING", {"forceInput": True, "tooltip": "Optional JSON metadata from NukeMax Read used to inherit fps and source info."}),
                 "frame_numbers": ("STRING", {"default": "", "tooltip": "Frame mapping (NukeMax Read's frame_numbers, "
                                              "or 1001-1010, 1020). Empty: from frame_start."}),
                 "frame_range": ("STRING", {"default": "", "tooltip": "Write only these frame numbers."}),
-                "version": ("INT", {"default": 0, "min": 0, "max": 9999}),
-                "colour_space": ("STRING", {"default": ""}),
-                "convert_from": ("STRING", {"default": ""}),
-                "ocio_config": ("STRING", {"default": ""}),
+                "version": ("INT", {"default": 0, "min": 0, "max": 9999, "tooltip": "Explicit version number when versioning is on; 0 automatically picks the next free version."}),
+                "colour_space": ("STRING", {"default": "", "tooltip": "Target color space tagged in the file metadata and used as the destination of convert_from."}),
+                "convert_from": ("STRING", {"default": "", "tooltip": "Source color space to convert from via OCIO into colour_space before writing; empty skips conversion."}),
+                "ocio_config": ("STRING", {"default": "", "tooltip": "Path to an OCIO config file for conversion; empty uses $OCIO or the built-in config."}),
             },
         }
 

@@ -143,7 +143,7 @@ class NukeMax_OCIOWrite:
     def INPUT_TYPES(cls):
         base = W.NukeMax_Write.INPUT_TYPES()
         req = {k: v for k, v in base["required"].items() if k not in _WRITE_DROP}
-        opt = {"image": ("IMAGE",), "video": ("VIDEO", {"tooltip": "A native VIDEO: its frames, sound, rate and "
+        opt = {"image": ("IMAGE", {"tooltip": "Image batch to color-convert and write (optional if video is connected)."}), "video": ("VIDEO", {"tooltip": "A native VIDEO: its frames, sound, rate and "
                                                                    "alpha are written."})}
         opt.update({k: v for k, v in base["optional"].items() if k not in _WRITE_DROP})
         opt.update({

@@ -50,11 +50,12 @@ class NukeMax_ReadMultiPass:
                         "default": "",
                         "multiline": False,
                         "placeholder": "Path to EXR (supports %04d / #### patterns)",
+                        "tooltip": "Filesystem path to the EXR file (supports %04d or #### sequence patterns when load_as_sequence is enabled).",
                     },
                 ),
                 "frame": (
                     "INT",
-                    {"default": 1, "min": -999999, "max": 999999, "step": 1},
+                    {"default": 1, "min": -999999, "max": 999999, "step": 1, "tooltip": "Frame number substituted into %04d or #### patterns when load_as_sequence is enabled. Raising or lowering it selects a different frame."},
                 ),
             },
             "optional": {
@@ -152,6 +153,7 @@ class NukeMax_ShufflePass:
                         "default": "RGBA",
                         "multiline": False,
                         "placeholder": "e.g. RGBA, diffuse, N, Z, crypto00",
+                        "tooltip": "Name of the layer or pass to extract from the passes bundle.",
                     },
                 ),
             },

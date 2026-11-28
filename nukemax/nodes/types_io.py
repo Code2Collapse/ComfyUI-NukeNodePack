@@ -44,7 +44,7 @@ def _make_serialize(type_name: str):
 
         @classmethod
         def INPUT_TYPES(cls):
-            return {"required": {"obj": (type_name,)}}
+            return {"required": {"obj": (type_name, {"tooltip": f"The {pretty} object to encode into a JSON payload string."})}}
 
         def execute(self, obj):
             d = ser_mod.serialize(obj)
@@ -74,7 +74,7 @@ def _make_deserialize(type_name: str):
 
         @classmethod
         def INPUT_TYPES(cls):
-            return {"required": {"payload": ("STRING", {"multiline": True, "default": ""})}}
+            return {"required": {"payload": ("STRING", {"multiline": True, "default": "", "tooltip": f"JSON payload string produced by Serialize {pretty} to rebuild the object."})}}
 
         def execute(self, payload):
             # L7.87: an empty or broken payload raised a bare JSONDecodeError ("Expecting value: line 1 column 1")

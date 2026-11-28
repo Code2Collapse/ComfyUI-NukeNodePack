@@ -297,9 +297,9 @@ class MochaImportCornerPin:
     def INPUT_TYPES(cls):
         return {"required": {
             "file_path": ("STRING", {"default": "", "tooltip": "Absolute path to Mocha corner-pin export (.nk or .txt)."}),
-            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384}),
-            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384}),
-            "name": ("STRING", {"default": "mocha_cp"}),
+            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384, "tooltip": "Plate width in pixels used to interpret and store tracking coordinates. Match your source plate width."}),
+            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384, "tooltip": "Plate height in pixels used to interpret and store tracking coordinates. Match your source plate height."}),
+            "name": ("STRING", {"default": "mocha_cp", "tooltip": "Identifier label stored on the resulting MOCHA_TRACK."}),
         }}
 
     def execute(self, file_path, canvas_width, canvas_height, name):
@@ -339,9 +339,9 @@ class MochaImportCornerPinPaste:
                                                ".nk CornerPin2D exports and plain 'frame x1 y1 … x4 y4' rows also work."}),
             "uploaded_file": ("STRING", {"default": "",
                                           "tooltip": "Filename inside ComfyUI/input/mocha/ — set automatically by the Upload .nk button."}),
-            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384}),
-            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384}),
-            "name": ("STRING", {"default": "mocha_cp"}),
+            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384, "tooltip": "Plate width in pixels (auto-updated if After Effects clipboard data includes Comp Width). Match your plate width."}),
+            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384, "tooltip": "Plate height in pixels (auto-updated if After Effects clipboard data includes Comp Height). Match your plate height."}),
+            "name": ("STRING", {"default": "mocha_cp", "tooltip": "Identifier label stored on the resulting MOCHA_TRACK."}),
         }}
 
     def execute(self, nk_text, uploaded_file, canvas_width, canvas_height, name):
@@ -380,10 +380,10 @@ class MochaImportTransform:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "file_path": ("STRING", {"default": ""}),
-            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384}),
-            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384}),
-            "name": ("STRING", {"default": "mocha_xf"}),
+            "file_path": ("STRING", {"default": "", "tooltip": "Path to a Mocha transform export (.nk Transform/Tracker4 or ASCII frame/tx/ty/rot/sx/sy)."}),
+            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384, "tooltip": "Plate width in pixels stored on the transform track. Match your plate width."}),
+            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384, "tooltip": "Plate height in pixels stored on the transform track. Match your plate height."}),
+            "name": ("STRING", {"default": "mocha_xf", "tooltip": "Identifier label stored on the resulting MOCHA_TRACK."}),
         }}
 
     def execute(self, file_path, canvas_width, canvas_height, name):
@@ -413,11 +413,11 @@ class MochaImportTransformPaste:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "nk_text": ("STRING", {"multiline": True, "default": ""}),
-            "uploaded_file": ("STRING", {"default": ""}),
-            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384}),
-            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384}),
-            "name": ("STRING", {"default": "mocha_xf"}),
+            "nk_text": ("STRING", {"multiline": True, "default": "", "tooltip": "Paste a Mocha/Nuke Transform or Tracker4 export here instead of uploading a file."}),
+            "uploaded_file": ("STRING", {"default": "", "tooltip": "Filename inside ComfyUI/input/mocha/ set by the Upload .nk button."}),
+            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384, "tooltip": "Plate width in pixels stored on the transform track. Match your plate width."}),
+            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384, "tooltip": "Plate height in pixels stored on the transform track. Match your plate height."}),
+            "name": ("STRING", {"default": "mocha_xf", "tooltip": "Identifier label stored on the resulting MOCHA_TRACK."}),
         }}
 
     def execute(self, nk_text, uploaded_file, canvas_width, canvas_height, name):
@@ -456,7 +456,7 @@ class MochaApplyTracking:
     def INPUT_TYPES(cls):
         return {"required": {
             "source": ("IMAGE", {"tooltip": "Source plate to warp INTO the tracked region."}),
-            "track": ("MOCHA_TRACK",),
+            "track": ("MOCHA_TRACK", {"tooltip": "Corner-pin or affine transform track defining the per-frame warp."}),
             # A22 L9.137: 0 = the track's canvas (the pins are in its pixels); the default stays 1920 x 1080
             "out_width": ("INT", {"default": 1920, "min": 0, "max": 16384,
                                   "tooltip": "Output width. 0 = the track's canvas width (the pins are in its pixels)."}),
@@ -535,11 +535,11 @@ class MochaImportShapesAsMask:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "file_path": ("STRING", {"default": ""}),
-            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384}),
-            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384}),
-            "feather_pixels": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 256.0, "step": 0.5}),
-            "combine": (("union", "intersect"), {"default": "union"}),
+            "file_path": ("STRING", {"default": "", "tooltip": "Path to a Mocha Pro Shape Data .nk export file."}),
+            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384, "tooltip": "Output mask width in pixels. Raising it renders a wider canvas."}),
+            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384, "tooltip": "Output mask height in pixels. Raising it renders a taller canvas."}),
+            "feather_pixels": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 256.0, "step": 0.5, "tooltip": "Edge feather radius in pixels applied when rasterizing the shapes. Raising it softens the matte edge; 0 is hard."}),
+            "combine": (("union", "intersect"), {"default": "union", "tooltip": "How multiple shapes are combined: union takes the maximum (OR), intersect takes the minimum (AND)."}),
         }}
 
     def execute(self, file_path, canvas_width, canvas_height, feather_pixels, combine):
@@ -574,10 +574,10 @@ class MochaImportShapesAsMaskPaste:
                                     "tooltip": "Paste the Mocha shape .nk export here. Or click Upload .nk."}),
             "uploaded_file": ("STRING", {"default": "",
                                           "tooltip": "Filename inside ComfyUI/input/mocha/ — set by Upload .nk button."}),
-            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384}),
-            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384}),
-            "feather_pixels": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 256.0, "step": 0.5}),
-            "combine": (("union", "intersect"), {"default": "union"}),
+            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384, "tooltip": "Output mask width in pixels. Raising it renders a wider canvas."}),
+            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384, "tooltip": "Output mask height in pixels. Raising it renders a taller canvas."}),
+            "feather_pixels": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 256.0, "step": 0.5, "tooltip": "Edge feather radius in pixels applied when rasterizing the shapes. Raising it softens the matte edge; 0 is hard."}),
+            "combine": (("union", "intersect"), {"default": "union", "tooltip": "How multiple shapes are combined: union takes the maximum (OR), intersect takes the minimum (AND)."}),
         }}
 
     def execute(self, nk_text, uploaded_file, canvas_width, canvas_height, feather_pixels, combine):
@@ -640,7 +640,7 @@ class MochaInvertTrack:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"track": ("MOCHA_TRACK",)}}
+        return {"required": {"track": ("MOCHA_TRACK", {"tooltip": "Corner-pin or transform track to invert so applying it stabilizes the plate to frame 0."})}}
 
     def execute(self, track: MochaTrack):
         if track.kind == "corner_pin":
@@ -712,9 +712,9 @@ class MochaImportLens:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "file_path": ("STRING", {"default": ""}),
-            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384}),
-            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384}),
+            "file_path": ("STRING", {"default": "", "tooltip": "Path to a Mocha Pro lens calibration export (.txt) containing k1/k2/p1/p2 and intrinsics."}),
+            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384, "tooltip": "Reference plate width in pixels used when lens calibration lacks an explicit width."}),
+            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384, "tooltip": "Reference plate height in pixels used when lens calibration lacks an explicit height."}),
         }}
 
     def execute(self, file_path, canvas_width, canvas_height):
@@ -777,8 +777,8 @@ class MochaApplyLens:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE",),
-            "lens": ("MOCHA_LENS",),
+            "image": ("IMAGE", {"tooltip": "Input image batch to undistort or re-distort."}),
+            "lens": ("MOCHA_LENS", {"tooltip": "Mocha lens calibration bundle (intrinsics and Brown-Conrady distortion coefficients)."}),
             "mode": (("undistort", "distort"), {"default": "undistort", "tooltip": "undistort: remove lens warp. distort: re-introduce it (e.g. for re-rendering CG into a distorted plate)."}),
         }}
 
@@ -872,9 +872,9 @@ class MochaImportAuto:
                                     "tooltip": "Paste a Mocha/Nuke CornerPin2D or Transform/Tracker4 .nk export here."}),
             "uploaded_file": ("STRING", {"default": "",
                                           "tooltip": "Filename under ComfyUI/input/mocha/ — set by the Upload .nk button."}),
-            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384}),
-            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384}),
-            "name": ("STRING", {"default": "mocha_track"}),
+            "canvas_width": ("INT", {"default": 1920, "min": 1, "max": 16384, "tooltip": "Plate width in pixels stored on the imported track. Match your source plate width."}),
+            "canvas_height": ("INT", {"default": 1080, "min": 1, "max": 16384, "tooltip": "Plate height in pixels stored on the imported track. Match your source plate height."}),
+            "name": ("STRING", {"default": "mocha_track", "tooltip": "Identifier label stored on the resulting MOCHA_TRACK."}),
         }}
 
     def execute(self, nk_text, uploaded_file, canvas_width, canvas_height, name):

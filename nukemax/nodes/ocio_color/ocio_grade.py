@@ -375,7 +375,7 @@ class NukeMax_OCIOGrade:
         offset_f = lambda: ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.001,
                           "tooltip": "Offset: adds a constant to the channel. 0 = no-op."})
         return {"required": {
-            "image": ("IMAGE",),
+            "image": ("IMAGE", {"tooltip": "Input image batch to grade (alpha and extra channels pass through untouched)."}),
             "lift_r": lift_f(), "lift_g": lift_f(), "lift_b": lift_f(),
             "gamma_r": gamma_f(), "gamma_g": gamma_f(), "gamma_b": gamma_f(),
             "gain_r": gain_f(), "gain_g": gain_f(), "gain_b": gain_f(),
@@ -422,8 +422,8 @@ class NukeMax_OCIOGradeMatch:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE",),
-            "reference": ("IMAGE",),
+            "image": ("IMAGE", {"tooltip": "Image batch to color-match toward the reference."}),
+            "reference": ("IMAGE", {"tooltip": "Reference image whose CIE Lab mean and standard deviation are matched."}),
             "match_strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,
                         "tooltip": "How much of the computed correction to apply: 1.0 = full match, 0.0 = no correction."}),
             "mix": _mix_input(),
@@ -465,7 +465,7 @@ class NukeMax_OCIOApplyGrade:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE",),
+            "image": ("IMAGE", {"tooltip": "Image batch to apply the grade_info correction to."}),
             "grade_info": ("STRING", {"default": "", "multiline": True,
                         "tooltip": "grade_info JSON from OCIO Grade or OCIO Grade Match. Wire it in, or paste it."}),
             "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,

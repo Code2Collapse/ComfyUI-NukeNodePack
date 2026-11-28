@@ -272,7 +272,7 @@ class NukeMax_Read:
             "required": {
                 "file": (files, {"tooltip": "A still, a frame of a sequence or a video in the input folder (Upload "
                                             "media adds files; several frames at once = a sequence)."}),
-                "source": (list(SOURCES), {"default": SOURCES[0]}),
+                "source": (list(SOURCES), {"default": SOURCES[0], "tooltip": "Choose between reading 'file' from ComfyUI's input folder or reading an explicit 'server_path'."}),
                 "mode": (list(MODES), {"default": MODES[0], "tooltip": "auto: a numbered frame reads its whole "
                                        "sequence, a video its frames; single frame: only that file."}),
                 "frame_range": ("STRING", {"default": "", "tooltip": "e.g. 1001-1100 or 1001-1100x2 (frame "
@@ -286,7 +286,7 @@ class NukeMax_Read:
                                 "frame number in frame_numbers and the metadata (a slip, as in Nuke)."}),
             },
             "optional": {
-                "server_path": ("STRING", {"default": ""}),
+                "server_path": ("STRING", {"default": "", "tooltip": "Explicit file, sequence frame, or pattern (e.g. shot.####.exr) on the server when source is 'server path'."}),
                 "layer": ("STRING", {"default": "auto", "tooltip": "EXR: the layer for the image (pass_names / "
                                      "passes give the others)."}),
                 "sequence_fps": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1000.0, "step": 0.001,
@@ -294,7 +294,7 @@ class NukeMax_Read:
                 "colour_space": ("STRING", {"default": "", "tooltip": "OCIO: the source's colour space."}),
                 "convert_to": ("STRING", {"default": "", "tooltip": "OCIO: convert to this space on read (needs "
                                           "colour_space). Empty = no conversion."}),
-                "ocio_config": ("STRING", {"default": ""}),
+                "ocio_config": ("STRING", {"default": "", "tooltip": "Path to an OCIO config file used when colour_space and convert_to are set; empty uses $OCIO or the built-in config."}),
             },
         }
 

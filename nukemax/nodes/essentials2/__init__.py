@@ -112,8 +112,12 @@ class Add:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        f = lambda: ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.005})
-        return {"required": {"image": ("IMAGE", {}), "value": f(), "red": f(), "green": f(), "blue": f()}}
+        f = lambda tt: ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.005, "tooltip": tt})
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch whose RGB channels will be shifted by an additive constant (alpha is preserved)."}),
+                             "value": f("Uniform additive offset added to all three RGB channels. Raising it brightens the whole image; lowering it darkens it."),
+                             "red": f("Additional offset added to the red channel. Raising it warms toward red; lowering it shifts toward cyan."),
+                             "green": f("Additional offset added to the green channel. Raising it shifts toward green; lowering it shifts toward magenta."),
+                             "blue": f("Additional offset added to the blue channel. Raising it cools toward blue; lowering it shifts toward yellow.")}}
     def execute(self, image, value, red, green, blue):
         require_image_bhwc(image)
         rgb, a = _split(image)
@@ -130,10 +134,10 @@ class HueShift:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}),
-                "hue_degrees": ("FLOAT", {"default": 0.0, "min": -180.0, "max": 180.0, "step": 1.0}),
-                "saturation": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01}),
-                "value": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch whose RGB colors will be shifted in HSV space (alpha is preserved)."}),
+                "hue_degrees": ("FLOAT", {"default": 0.0, "min": -180.0, "max": 180.0, "step": 1.0, "tooltip": "Hue rotation angle in degrees. Raising or lowering it rotates colors around the color wheel."}),
+                "saturation": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Saturation multiplier in HSV space. Raising it boosts color intensity; 0 makes the image greyscale."}),
+                "value": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Value (brightness) multiplier in HSV space. Raising it brightens colors; lowering it dims them."})}}
     def execute(self, image, hue_degrees, saturation, value):
         require_image_bhwc(image)
         rgb, a = _split(image)
@@ -155,11 +159,11 @@ class Log2Lin:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}),
-                "operation": (("log2lin", "lin2log"), {"default": "log2lin"}),
-                "black": ("INT", {"default": 95, "min": 0, "max": 1023}),
-                "white": ("INT", {"default": 685, "min": 0, "max": 1023}),
-                "gamma": ("FLOAT", {"default": 0.6, "min": 0.01, "max": 2.0, "step": 0.01})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch to convert between Kodak Cineon log and linear light (alpha is preserved)."}),
+                "operation": (("log2lin", "lin2log"), {"default": "log2lin", "tooltip": "Direction: log2lin decodes Cineon log to linear; lin2log encodes linear back to Cineon log."}),
+                "black": ("INT", {"default": 95, "min": 0, "max": 1023, "tooltip": "10-bit Cineon code value representing black (linear 0). Raising it crushes more shadows below black in log2lin; lowering it lifts blacks."}),
+                "white": ("INT", {"default": 685, "min": 0, "max": 1023, "tooltip": "10-bit Cineon code value representing diffuse white (linear 1.0). Lowering it expands highlights brighter in log2lin; raising it dims linear output."}),
+                "gamma": ("FLOAT", {"default": 0.6, "min": 0.01, "max": 2.0, "step": 0.01, "tooltip": "Film gamma controlling code-value contrast (0.002/gamma decades per code). Raising it reduces contrast in log2lin; lowering it steepens the curve."})}}
     def execute(self, image, operation, black, white, gamma):
         require_image_bhwc(image)
         rgb, a = _split(image)
@@ -184,7 +188,7 @@ class Posterize:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}), "levels": ("INT", {"default": 8, "min": 2, "max": 256})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch to quantize per channel (alpha is preserved)."}), "levels": ("INT", {"default": 8, "min": 2, "max": 256, "tooltip": "Number of discrete tonal steps per channel. Lowering it creates stronger banding; raising it produces smoother gradients."})}}
     def execute(self, image, levels):
         require_image_bhwc(image)
         rgb, a = _split(image); n = max(2, int(levels))
@@ -201,9 +205,9 @@ class ClipTest:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}),
-                "low": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.005}),
-                "high": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.005})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch to check for out-of-range luminance values."}),
+                "low": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Lower luminance threshold; pixels at or below this are highlighted pure blue. Raising it flags darker shadows."}),
+                "high": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Upper luminance threshold; pixels at or above this are highlighted pure red. Lowering it flags bright areas earlier."})}}
     def execute(self, image, low, high):
         require_image_bhwc(image)
         rgb, a = _split(image); lum = _luma(rgb).unsqueeze(-1)
@@ -225,11 +229,11 @@ class Keyer:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}),
-                "channel": (("luminance", "red", "green", "blue"), {"default": "luminance"}),
-                "range_low": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 1.0, "step": 0.005}),
-                "range_high": ("FLOAT", {"default": 0.8, "min": 0.0, "max": 1.0, "step": 0.005}),
-                "softness": ("FLOAT", {"default": 0.1, "min": 0.0, "max": 0.5, "step": 0.005})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch to pull a luminance or channel key from."}),
+                "channel": (("luminance", "red", "green", "blue"), {"default": "luminance", "tooltip": "Channel or Rec.709 luminance used as the keying signal."}),
+                "range_low": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Lower bound of the keyed value range. Raising it excludes darker pixels from the matte; lowering it includes more shadows."}),
+                "range_high": ("FLOAT", {"default": 0.8, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Upper bound of the keyed value range. Lowering it excludes brighter pixels; raising it includes more highlights."}),
+                "softness": ("FLOAT", {"default": 0.1, "min": 0.0, "max": 0.5, "step": 0.005, "tooltip": "Falloff width outside range_low and range_high. Raising it softens the matte transitions; lowering it makes the key harder."})}}
     def execute(self, image, channel, range_low, range_high, softness):
         require_image_bhwc(image)
         rgb, _ = _split(image)
@@ -251,9 +255,9 @@ class Difference:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}), "clean_plate": ("IMAGE", {}),
-                "gain": ("FLOAT", {"default": 4.0, "min": 0.1, "max": 32.0, "step": 0.1}),
-                "threshold": ("FLOAT", {"default": 0.05, "min": 0.0, "max": 1.0, "step": 0.005})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Foreground footage batch containing the subject to separate from the clean plate."}), "clean_plate": ("IMAGE", {"tooltip": "Clean background plate (auto-resized to image) subtracted to detect differences."}),
+                "gain": ("FLOAT", {"default": 4.0, "min": 0.1, "max": 32.0, "step": 0.1, "tooltip": "Multiplier applied to difference values above threshold. Raising it drives faint differences to solid white faster; lowering it softens the ramp."}),
+                "threshold": ("FLOAT", {"default": 0.05, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Minimum per-pixel RGB difference needed to enter the matte. Raising it suppresses noise and slight lighting shifts; lowering it picks up subtler differences."})}}
     def execute(self, image, clean_plate, gain, threshold):
         require_image_bhwc(image); require_image_bhwc(clean_plate)
         check_frame_counts(image.shape[0], clean_plate.shape[0], "image", "clean_plate")
@@ -275,9 +279,9 @@ class Despill:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}),
-                "screen": (("green", "blue"), {"default": "green"}),
-                "amount": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch with green or blue screen spill to suppress (alpha is preserved)."}),
+                "screen": (("green", "blue"), {"default": "green", "tooltip": "Screen color channel to clamp down toward the maximum of the other two channels."}),
+                "amount": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Strength of spill suppression. Raising it removes more green/blue cast; 0 leaves the image unchanged."})}}
     def execute(self, image, screen, amount):
         require_image_bhwc(image)
         rgb, a = _split(image); out = rgb.clone()
@@ -302,7 +306,7 @@ class Defocus:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}), "size": ("INT", {"default": 8, "min": 1, "max": 128})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch to defocus with a circular disc kernel (alpha is preserved)."}), "size": ("INT", {"default": 8, "min": 1, "max": 128, "tooltip": "Disc bokeh radius in pixels. Raising it increases defocus blur and bokeh circle size; lowering it sharpens the image."})}}
     def execute(self, image, size):
         require_image_bhwc(image)
         r = int(size)
@@ -352,8 +356,8 @@ class Soften:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}), "size": ("INT", {"default": 3, "min": 1, "max": 64}),
-                "amount": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch to soften (alpha is preserved)."}), "size": ("INT", {"default": 3, "min": 1, "max": 64, "tooltip": "Gaussian blur radius in pixels. Raising it spreads the softening wider; lowering it keeps blur tighter."}),
+                "amount": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Blend factor between original and blurred RGB. Raising it softens more; 0 leaves the image unchanged."})}}
     def execute(self, image, size, amount):
         require_image_bhwc(image)
         rgb, a = _split(image)
@@ -371,10 +375,16 @@ class CornerPin:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        p = lambda d: ("FLOAT", {"default": d, "min": -2.0, "max": 3.0, "step": 0.005})
-        return {"required": {"image": ("IMAGE", {}),
-                "to1_x": p(0.0), "to1_y": p(0.0), "to2_x": p(1.0), "to2_y": p(0.0),
-                "to3_x": p(1.0), "to3_y": p(1.0), "to4_x": p(0.0), "to4_y": p(1.0)}}
+        p = lambda d, tt: ("FLOAT", {"default": d, "min": -2.0, "max": 3.0, "step": 0.005, "tooltip": tt})
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch to warp into the four destination corners."}),
+                "to1_x": p(0.0, "Normalized X coordinate of the top-left destination corner (0=left, 1=right). Raising it moves corner 1 right."),
+                "to1_y": p(0.0, "Normalized Y coordinate of the top-left destination corner (0=top, 1=bottom). Raising it moves corner 1 down."),
+                "to2_x": p(1.0, "Normalized X coordinate of the top-right destination corner (0=left, 1=right). Raising it moves corner 2 right."),
+                "to2_y": p(0.0, "Normalized Y coordinate of the top-right destination corner (0=top, 1=bottom). Raising it moves corner 2 down."),
+                "to3_x": p(1.0, "Normalized X coordinate of the bottom-right destination corner (0=left, 1=right). Raising it moves corner 3 right."),
+                "to3_y": p(1.0, "Normalized Y coordinate of the bottom-right destination corner (0=top, 1=bottom). Raising it moves corner 3 down."),
+                "to4_x": p(0.0, "Normalized X coordinate of the bottom-left destination corner (0=left, 1=right). Raising it moves corner 4 right."),
+                "to4_y": p(1.0, "Normalized Y coordinate of the bottom-left destination corner (0=top, 1=bottom). Raising it moves corner 4 down.")}}
     def execute(self, image, to1_x, to1_y, to2_x, to2_y, to3_x, to3_y, to4_x, to4_y):
         require_image_bhwc(image)
         if not _HAVE_CV2:
@@ -403,9 +413,9 @@ class Tile:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}),
-                "columns": ("INT", {"default": 2, "min": 1, "max": 16}),
-                "rows": ("INT", {"default": 2, "min": 1, "max": 16})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch to repeat in a grid."}),
+                "columns": ("INT", {"default": 2, "min": 1, "max": 16, "tooltip": "Number of horizontal repetitions. Raising it widens the output by repeating columns."}),
+                "rows": ("INT", {"default": 2, "min": 1, "max": 16, "tooltip": "Number of vertical repetitions. Raising it increases output height by repeating rows."})}}
     def execute(self, image, columns, rows):
         require_image_bhwc(image)
         return (image.repeat(1, int(rows), int(columns), 1).contiguous(),)
@@ -420,7 +430,7 @@ class Switch:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"A": ("IMAGE", {}), "B": ("IMAGE", {}), "which": ("INT", {"default": 0, "min": 0, "max": 1})}}
+        return {"required": {"A": ("IMAGE", {"tooltip": "First image batch, passed through when which is 0."}), "B": ("IMAGE", {"tooltip": "Second image batch, passed through when which is 1."}), "which": ("INT", {"default": 0, "min": 0, "max": 1, "tooltip": "Selector between inputs: 0 outputs A, 1 outputs B."})}}
     def execute(self, A, B, which):
         return (B if int(which) == 1 else A,)
 
@@ -435,10 +445,10 @@ class Noise:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"width": ("INT", {"default": 1024, "min": 1, "max": 16384}),
-                "height": ("INT", {"default": 1024, "min": 1, "max": 16384}),
-                "type": (("greyscale", "rgb"), {"default": "greyscale"}),
-                "seed": ("INT", {"default": 0, "min": 0, "max": 2 ** 31 - 1})}}
+        return {"required": {"width": ("INT", {"default": 1024, "min": 1, "max": 16384, "tooltip": "Output noise image width in pixels. Raising it produces a wider frame."}),
+                "height": ("INT", {"default": 1024, "min": 1, "max": 16384, "tooltip": "Output noise image height in pixels. Raising it produces a taller frame."}),
+                "type": (("greyscale", "rgb"), {"default": "greyscale", "tooltip": "Noise channels: greyscale repeats one random plane across RGB; rgb generates independent R/G/B noise."}),
+                "seed": ("INT", {"default": 0, "min": 0, "max": 2 ** 31 - 1, "tooltip": "Random seed driving the generated noise pattern."})}}
     def execute(self, width, height, type, seed):
         g = torch.Generator().manual_seed(int(seed))
         W, H = int(width), int(height)
@@ -459,10 +469,10 @@ class Radial:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"width": ("INT", {"default": 1024, "min": 8, "max": 16384}),
-                "height": ("INT", {"default": 1024, "min": 8, "max": 16384}),
-                "radius": ("FLOAT", {"default": 0.5, "min": 0.01, "max": 2.0, "step": 0.01}),
-                "invert": ("BOOLEAN", {"default": False})}}
+        return {"required": {"width": ("INT", {"default": 1024, "min": 8, "max": 16384, "tooltip": "Output radial gradient width in pixels. Raising it produces a wider frame."}),
+                "height": ("INT", {"default": 1024, "min": 8, "max": 16384, "tooltip": "Output radial gradient height in pixels. Raising it produces a taller frame."}),
+                "radius": ("FLOAT", {"default": 0.5, "min": 0.01, "max": 2.0, "step": 0.01, "tooltip": "Normalized radius where the falloff reaches zero. Raising it enlarges the bright central disc; lowering it shrinks it."}),
+                "invert": ("BOOLEAN", {"default": False, "tooltip": "Invert the gradient (1 - gradient) so the center is black and the outer region is white."})}}
     def execute(self, width, height, radius, invert):
         W, H = int(width), int(height)
         ys = torch.linspace(-1, 1, H).view(H, 1)
@@ -483,10 +493,13 @@ class Rectangle:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        p = lambda d: ("FLOAT", {"default": d, "min": 0.0, "max": 1.0, "step": 0.005})
-        return {"required": {"width": ("INT", {"default": 1024, "min": 8, "max": 16384}),
-                "height": ("INT", {"default": 1024, "min": 8, "max": 16384}),
-                "x": p(0.25), "y": p(0.25), "w": p(0.5), "h": p(0.5)}}
+        p = lambda d, tt: ("FLOAT", {"default": d, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": tt})
+        return {"required": {"width": ("INT", {"default": 1024, "min": 8, "max": 16384, "tooltip": "Output canvas width in pixels. Raising it produces a wider frame."}),
+                "height": ("INT", {"default": 1024, "min": 8, "max": 16384, "tooltip": "Output canvas height in pixels. Raising it produces a taller frame."}),
+                "x": p(0.25, "Normalized left edge of the rectangle (0=left, 1=right). Raising it shifts the rectangle right."),
+                "y": p(0.25, "Normalized top edge of the rectangle (0=top, 1=bottom). Raising it shifts the rectangle down."),
+                "w": p(0.5, "Normalized width of the rectangle. Raising it makes the rectangle wider; lowering it makes it narrower."),
+                "h": p(0.5, "Normalized height of the rectangle. Raising it makes the rectangle taller; lowering it makes it shorter.")}}
     def execute(self, width, height, x, y, w, h):
         W, H = int(width), int(height)
         m = torch.zeros(1, H, W)

@@ -69,14 +69,14 @@ class PARDesqueeze:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
+            "image": ("IMAGE", {"tooltip": "Anamorphic image batch to desqueeze to square pixels."}),
             "par_preset": (tuple(PAR_PRESETS.keys()),
-                           {"default": "ARRI 4448x3840→2:1 (1.7266)"}),
+                           {"default": "ARRI 4448x3840→2:1 (1.7266)", "tooltip": "Preset pixel aspect ratio, or 'custom' to use the pixel_aspect value below."}),
             "pixel_aspect": ("FLOAT", {"default": 1.7266, "min": 0.1, "max": 4.0,
                              "step": 0.0001,
                              "tooltip": "Used when par_preset = custom."}),
-            "method": (("stretch_width", "squash_height"), {"default": "stretch_width"}),
-            "filter": (("bicubic", "bilinear", "nearest", "area"), {"default": "bicubic"}),
+            "method": (("stretch_width", "squash_height"), {"default": "stretch_width", "tooltip": "Whether to expand width by PAR (stretch_width) or shrink height by PAR (squash_height)."}),
+            "filter": (("bicubic", "bilinear", "nearest", "area"), {"default": "bicubic", "tooltip": "Resampling filter used when resizing to square pixels."}),
         }}
 
     def execute(self, image: torch.Tensor, par_preset: str, pixel_aspect: float,
@@ -120,9 +120,9 @@ class PARResqueeze:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "par_info": ("STRING", {"default": "", "forceInput": True}),
-            "filter": (("bicubic", "bilinear", "nearest", "area"), {"default": "bicubic"}),
+            "image": ("IMAGE", {"tooltip": "Square-pixel image batch to resqueeze back to the original plate dimensions."}),
+            "par_info": ("STRING", {"default": "", "forceInput": True, "tooltip": "JSON metadata from PAR Desqueeze supplying the original width and height."}),
+            "filter": (("bicubic", "bilinear", "nearest", "area"), {"default": "bicubic", "tooltip": "Resampling filter used when restoring original pixel dimensions."}),
         }}
 
     def execute(self, image: torch.Tensor, par_info: str, filter: str) -> Tuple[torch.Tensor, str]:

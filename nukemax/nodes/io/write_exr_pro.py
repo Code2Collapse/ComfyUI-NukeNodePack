@@ -150,17 +150,17 @@ class NukeMax_WriteEXRPro:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE",),
+                "image": ("IMAGE", {"tooltip": "Scene-linear image batch to write as single-frame or numbered EXR sequence."}),
                 "output_dir": ("STRING", {"default": DEFAULT_DIR, "tooltip": "A folder inside ComfyUI's output folder, "
                                           "or an absolute path (a server reachable from other machines: only inside "
                                           "the C2C media roots)."}),
-                "filename": ("STRING", {"default": "shot"}),
-                "frame_pattern": (list(PATTERNS), {"default": PATTERNS[0]}),
-                "frame_start": ("INT", {"default": 1001, "min": -999999, "max": 9999999}),
-                "padding": ("INT", {"default": 4, "min": 1, "max": 10}),
-                "bit_depth": (list(BIT_DEPTHS), {"default": BIT_DEPTHS[0]}),
-                "compression": (list(COMPRESSIONS), {"default": "zip"}),
-                "layout": (list(LAYOUTS), {"default": LAYOUTS[0]}),
+                "filename": ("STRING", {"default": "shot", "tooltip": "Base stem used for the output EXR filenames and versioned folder."}),
+                "frame_pattern": (list(PATTERNS), {"default": PATTERNS[0], "tooltip": "Separator between filename stem and zero-padded frame number (name.####.exr or name_####.exr)."}),
+                "frame_start": ("INT", {"default": 1001, "min": -999999, "max": 9999999, "tooltip": "Starting frame number when frame_numbers is empty. Raising or lowering it shifts all output frame numbers."}),
+                "padding": ("INT", {"default": 4, "min": 1, "max": 10, "tooltip": "Minimum number of zero-padded digits in the frame number. Raising it adds leading zeros."}),
+                "bit_depth": (list(BIT_DEPTHS), {"default": BIT_DEPTHS[0], "tooltip": "Pixel format for color channels: 16-bit half float (smaller) or 32-bit float (full precision)."}),
+                "compression": (list(COMPRESSIONS), {"default": "zip", "tooltip": "OpenEXR compression method (lossless zip/zips/piz/rle or lossy pxr24/b44/b44a/dwaa/dwab/none)."}),
+                "layout": (list(LAYOUTS), {"default": LAYOUTS[0], "tooltip": "Write all passes as channels in one part or as separate multipart subimages."}),
                 "versioning": (list(VERSIONING), {"default": VERSIONING[0], "tooltip": "A new name_v### folder per "
                                                   "write (never touches an earlier one), or plain names in output_dir."}),
                 "overwrite": ("BOOLEAN", {"default": False, "tooltip": "Replace files that already exist. Off: a write "
@@ -168,7 +168,7 @@ class NukeMax_WriteEXRPro:
                 "sidecar": ("BOOLEAN", {"default": True, "tooltip": "Also write the manifest as <name>.manifest.json."}),
             },
             "optional": {
-                "alpha": ("MASK",),
+                "alpha": ("MASK", {"tooltip": "Optional alpha mask written as the EXR 'A' channel."}),
                 "passes": ("C2C_EXR_PASSES", {"tooltip": "The pass bundle of NukeMax Read EXR Pro / EXR Pass Reader."}),
                 "metadata": ("STRING", {"forceInput": True, "tooltip": "Read EXR Pro / Metadata Reader Pro metadata: "
                                         "its source header is embedded, its fps used."}),
@@ -191,7 +191,7 @@ class NukeMax_WriteEXRPro:
                                            "built-in studio config."}),
                 "fps": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1000.0, "step": 0.001, "tooltip": "Written as "
                                   "FramesPerSecond; 0 = the metadata's rate, else none."}),
-                "embed_metadata": (list(METADATA_MODES), {"default": METADATA_MODES[0]}),
+                "embed_metadata": (list(METADATA_MODES), {"default": METADATA_MODES[0], "tooltip": "Whether to copy non-structural source header attributes alongside writer keys, or write writer keys only."}),
             },
         }
 

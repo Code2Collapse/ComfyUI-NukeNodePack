@@ -399,8 +399,8 @@ class CameraLogConvert:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "operation": (("Log to Linear", "Linear to Log"), {"default": "Log to Linear"}),
+            "image": ("IMAGE", {"tooltip": "Input image batch (log-encoded or scene-linear) whose RGB channels will be curve-converted."}),
+            "operation": (("Log to Linear", "Linear to Log"), {"default": "Log to Linear", "tooltip": "Conversion direction: Log to Linear decodes camera log to scene-linear; Linear to Log encodes scene-linear to log."}),
             "curve": (list(CURVE_NAMES), {
                 "default": "ARRI LogC3",
                 "tooltip": "Transfer curve only. Pair 'Log to Linear' with the matching "
@@ -467,8 +467,8 @@ class CameraGamutConvert:
     def INPUT_TYPES(cls):
         return {"required": {
             "image": ("IMAGE", {"tooltip": "Scene-LINEAR image. Decode any log curve first."}),
-            "from_gamut": (list(GAMUT_NAMES), {"default": "ARRI Wide Gamut 3"}),
-            "to_gamut": (list(GAMUT_NAMES), {"default": "ACEScg (AP1)"}),
+            "from_gamut": (list(GAMUT_NAMES), {"default": "ARRI Wide Gamut 3", "tooltip": "Source color gamut / primaries of the input scene-linear image."}),
+            "to_gamut": (list(GAMUT_NAMES), {"default": "ACEScg (AP1)", "tooltip": "Destination color gamut / primaries to transform into via derived 3x3 chromaticity matrix."}),
             "mix": _MIX_INPUT,
         }}
 
@@ -528,17 +528,17 @@ class ColorMatrix:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "preset": (list(cls.PRESETS.keys()), {"default": "Custom"}),
-            "matrix_type": (("RGB (3x3)", "RGBA (4x4)"), {"default": "RGB (3x3)"}),
-            "r_row": ("STRING", {"default": "1.0, 0.0, 0.0"}),
-            "g_row": ("STRING", {"default": "0.0, 1.0, 0.0"}),
-            "b_row": ("STRING", {"default": "0.0, 0.0, 1.0"}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to transform with the custom 3x3 or 4x4 matrix."}),
+            "preset": (list(cls.PRESETS.keys()), {"default": "Custom", "tooltip": "Built-in matrix preset (Identity, Sepia, Luminance, Invert), or Custom to use the typed row strings."}),
+            "matrix_type": (("RGB (3x3)", "RGBA (4x4)"), {"default": "RGB (3x3)", "tooltip": "Apply a 3x3 matrix to RGB only, or a 4x4 matrix across RGBA including alpha."}),
+            "r_row": ("STRING", {"default": "1.0, 0.0, 0.0", "tooltip": "Weights for output Red from input R, G, B (comma or space separated floats)."}),
+            "g_row": ("STRING", {"default": "0.0, 1.0, 0.0", "tooltip": "Weights for output Green from input R, G, B (comma or space separated floats)."}),
+            "b_row": ("STRING", {"default": "0.0, 0.0, 1.0", "tooltip": "Weights for output Blue from input R, G, B (comma or space separated floats)."}),
             "mix": _MIX_INPUT,
         }, "optional": {
             "a_row": ("STRING", {"default": "0.0, 0.0, 0.0, 1.0",
                                  "tooltip": "Only used by RGBA (4x4)."}),
-            "offset": ("STRING", {"default": "0.0, 0.0, 0.0"}),
+            "offset": ("STRING", {"default": "0.0, 0.0, 0.0", "tooltip": "Constant per-channel offset added after the matrix multiply (3 floats for RGB, up to 4 for RGBA)."}),
         }}
 
     @staticmethod
@@ -630,7 +630,7 @@ class LUTApply:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to grade through the LUT (alpha passes through untouched)."}),
             "lut_file": (_lut_choices(_LUT_EXTS), {
                 "tooltip": "A .cube file from ComfyUI/models/luts/ or the input folder."}),
             "interpolation": (list(_cube.INTERPOLATIONS), {
@@ -706,16 +706,21 @@ class OCIOCDLTransform:
 
     @classmethod
     def INPUT_TYPES(cls):
-        def f(d, lo=-10.0, hi=10.0):
-            return ("FLOAT", {"default": d, "min": lo, "max": hi, "step": 0.001})
+        def f(d, lo=-10.0, hi=10.0, tt=""):
+            return ("FLOAT", {"default": d, "min": lo, "max": hi, "step": 0.001, "tooltip": tt})
         return {"required": {
-            "image": ("IMAGE", {}),
-            "slope_r": f(1.0), "slope_g": f(1.0), "slope_b": f(1.0),
-            "offset_r": f(0.0), "offset_g": f(0.0), "offset_b": f(0.0),
-            "power_r": f(1.0, 0.001, 10.0), "power_g": f(1.0, 0.001, 10.0),
-            "power_b": f(1.0, 0.001, 10.0),
-            "saturation": f(1.0, 0.0, 4.0),
-            "direction": (("forward", "inverse"), {"default": "forward"}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to grade with the ASC CDL parameters."}),
+            "slope_r": f(1.0, tt="Red channel multiplier applied before offset. Raising it brightens red highlights; lowering it dims reds."),
+            "slope_g": f(1.0, tt="Green channel multiplier applied before offset. Raising it brightens green highlights; lowering it dims greens."),
+            "slope_b": f(1.0, tt="Blue channel multiplier applied before offset. Raising it brightens blue highlights; lowering it dims blues."),
+            "offset_r": f(0.0, tt="Red channel additive offset applied after slope. Raising it lifts red shadows/mids; lowering it shifts toward cyan."),
+            "offset_g": f(0.0, tt="Green channel additive offset applied after slope. Raising it lifts green shadows/mids; lowering it shifts toward magenta."),
+            "offset_b": f(0.0, tt="Blue channel additive offset applied after slope. Raising it lifts blue shadows/mids; lowering it shifts toward yellow."),
+            "power_r": f(1.0, 0.001, 10.0, tt="Red channel CDL power exponent (>0). Raising it darkens red midtones; lowering it lifts them."),
+            "power_g": f(1.0, 0.001, 10.0, tt="Green channel CDL power exponent (>0). Raising it darkens green midtones; lowering it lifts them."),
+            "power_b": f(1.0, 0.001, 10.0, tt="Blue channel CDL power exponent (>0). Raising it darkens blue midtones; lowering it lifts them."),
+            "saturation": f(1.0, 0.0, 4.0, tt="Overall CDL saturation multiplier applied after slope/offset/power. Raising it increases color intensity; 0 produces greyscale."),
+            "direction": (("forward", "inverse"), {"default": "forward", "tooltip": "Apply the CDL grade forward or invert it to undo an identical CDL grade."}),
             "mix": _MIX_INPUT,
         }}
 
@@ -777,12 +782,12 @@ class OCIOFileTransform:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to transform through the OCIO file transform."}),
             "file": (_lut_choices(_OCIO_LUT_EXTS), {
                 "tooltip": "A LUT/CDL/CLF file from ComfyUI/models/luts/ or the input folder."}),
             "interpolation": (("linear", "nearest", "tetrahedral", "best"),
-                              {"default": "linear"}),
-            "direction": (("forward", "inverse"), {"default": "forward"}),
+                              {"default": "linear", "tooltip": "LUT sampling interpolation mode used by OpenColorIO."}),
+            "direction": (("forward", "inverse"), {"default": "forward", "tooltip": "Apply the file transform forward or invert it (inverse requires an invertible transform)."}),
             "mix": _MIX_INPUT,
         }}
 
@@ -844,15 +849,15 @@ class OCIOLookTransform:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "config": (_list_configs(), {}),
-            "in_colorspace": ("STRING", {"default": "ACEScg"}),
-            "out_colorspace": ("STRING", {"default": "ACEScg"}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to transform with the named OCIO look."}),
+            "config": (_list_configs(), {"tooltip": "OCIO config defining the look and colourspaces."}),
+            "in_colorspace": ("STRING", {"default": "ACEScg", "tooltip": "Source colourspace of the input image (must exist in the config)."}),
+            "out_colorspace": ("STRING", {"default": "ACEScg", "tooltip": "Destination colourspace to convert into after applying the look."}),
             "look": ("STRING", {"default": "",
                                 "tooltip": "Look name from the config. Blank = no look "
                                            "(a plain colourspace conversion). Run 'OCIO Config "
                                            "Info' to list the looks this config defines."}),
-            "direction": (("forward", "inverse"), {"default": "forward"}),
+            "direction": (("forward", "inverse"), {"default": "forward", "tooltip": "Apply the look transform forward or in reverse."}),
             "mix": _MIX_INPUT,
         }, "optional": {"ocio_config": ("NUKEMAX_OCIO_CONFIG", {"tooltip": "From NukeMax OCIO Config Manager; overrides config."})}}
 
@@ -928,7 +933,7 @@ class OCIOConfigInfo:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"config": (_list_configs(), {})}, "optional": {"ocio_config": ("NUKEMAX_OCIO_CONFIG", {"tooltip": "From NukeMax OCIO Config Manager; overrides config."})}}
+        return {"required": {"config": (_list_configs(), {"tooltip": "OCIO config to inspect for colourspaces, displays, views, looks, and roles."})}, "optional": {"ocio_config": ("NUKEMAX_OCIO_CONFIG", {"tooltip": "From NukeMax OCIO Config Manager; overrides config."})}}
 
     def execute(self, config, ocio_config=None):
         OCIO = _require_ocio()

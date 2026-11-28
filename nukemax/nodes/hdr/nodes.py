@@ -75,7 +75,7 @@ class HDRImageToFloat32:
     @classmethod
     def INPUT_TYPES(cls):
         return {
-            "required": {"image": ("IMAGE",)},
+            "required": {"image": ("IMAGE", {"tooltip": "Input image batch to promote to float32 scene-linear."})},
             "optional": {
                 "normalize": (
                     "BOOLEAN",
@@ -144,19 +144,19 @@ class HDRFloat32ColorCorrect:
                                        "tooltip": "Exposure in stops (+1 = 2x brighter)."}),
                 "contrast": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.05,
                                       "tooltip": "Contrast around 18% linear mid-gray."}),
-                "brightness": ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.01}),
-                "saturation": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 3.0, "step": 0.05}),
+                "brightness": ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.01, "tooltip": "Additive brightness offset applied last. Raising it lifts all values uniformly; lowering it darkens them."}),
+                "saturation": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 3.0, "step": 0.05, "tooltip": "Color saturation multiplier around luminance. Raising it intensifies color; 0 yields greyscale."}),
             },
             "optional": {
                 "gamma": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 4.0, "step": 0.01,
                                     "tooltip": "Sign-preserving gamma; 1.0 = no change."}),
-                "lift_r": ("FLOAT", {"default": 0.0, "min": -0.5, "max": 0.5, "step": 0.01}),
-                "lift_g": ("FLOAT", {"default": 0.0, "min": -0.5, "max": 0.5, "step": 0.01}),
-                "lift_b": ("FLOAT", {"default": 0.0, "min": -0.5, "max": 0.5, "step": 0.01}),
-                "gain_r": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01}),
-                "gain_g": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01}),
-                "gain_b": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01}),
-                "luma_space": (list(cls.LUMA_WEIGHTS.keys()), {"default": "Rec.709 / sRGB"}),
+                "lift_r": ("FLOAT", {"default": 0.0, "min": -0.5, "max": 0.5, "step": 0.01, "tooltip": "Additive red offset applied before exposure. Raising it adds red; lowering it subtracts red."}),
+                "lift_g": ("FLOAT", {"default": 0.0, "min": -0.5, "max": 0.5, "step": 0.01, "tooltip": "Additive green offset applied before exposure. Raising it adds green; lowering it subtracts green."}),
+                "lift_b": ("FLOAT", {"default": 0.0, "min": -0.5, "max": 0.5, "step": 0.01, "tooltip": "Additive blue offset applied before exposure. Raising it adds blue; lowering it subtracts blue."}),
+                "gain_r": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01, "tooltip": "Multiplicative red gain applied after exposure. Raising it boosts red; lowering it attenuates red."}),
+                "gain_g": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01, "tooltip": "Multiplicative green gain applied after exposure. Raising it boosts green; lowering it attenuates green."}),
+                "gain_b": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01, "tooltip": "Multiplicative blue gain applied after exposure. Raising it boosts blue; lowering it attenuates blue."}),
+                "luma_space": (list(cls.LUMA_WEIGHTS.keys()), {"default": "Rec.709 / sRGB", "tooltip": "Primaries luminance weights used for saturation adjustment."}),
                 "clamp_output": (
                     "BOOLEAN",
                     {"default": False, "tooltip": "Clamp to [0,1]. Off = HDR pass-through."},
@@ -233,12 +233,12 @@ class HDRExpandDynamicRange:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE",),
-                "source_gamma": ("FLOAT", {"default": 2.2, "min": 1.0, "max": 3.0, "step": 0.1}),
-                "highlight_recovery": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.1}),
-                "black_point": ("FLOAT", {"default": 0.0, "min": -0.1, "max": 0.1, "step": 0.001}),
-                "target_stops": ("FLOAT", {"default": 14.0, "min": 8.0, "max": 20.0, "step": 0.5}),
-                "highlight_rolloff": ("FLOAT", {"default": 1.5, "min": 1.0, "max": 3.0, "step": 0.1}),
+                "image": ("IMAGE", {"tooltip": "Display-referred SDR image batch to expand into scene-linear HDR."}),
+                "source_gamma": ("FLOAT", {"default": 2.2, "min": 1.0, "max": 3.0, "step": 0.1, "tooltip": "Gamma exponent used to linearize the input image. Raising it darkens linearized shadows before expansion; lowering it flattens them."}),
+                "highlight_recovery": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.1, "tooltip": "Blend weight of the quadratic highlight expansion above threshold. Raising it pushes highlights brighter; 0 disables expansion."}),
+                "black_point": ("FLOAT", {"default": 0.0, "min": -0.1, "max": 0.1, "step": 0.001, "tooltip": "Linear black level subtracted before clamping at zero. Raising it deepens shadows; lowering it lifts dark values."}),
+                "target_stops": ("FLOAT", {"default": 14.0, "min": 8.0, "max": 20.0, "step": 0.5, "tooltip": "Target dynamic range in stops determining peak linear brightness (2^(target_stops-8)). Raising it increases peak highlight values; lowering it compresses them."}),
+                "highlight_rolloff": ("FLOAT", {"default": 1.5, "min": 1.0, "max": 3.0, "step": 0.1, "tooltip": "Controls the luma threshold where highlight expansion begins. Raising it starts expanding earlier into midtones; lowering it limits expansion to near-white."}),
             }
         }
 
@@ -361,14 +361,14 @@ class HDRToneMap:
                 # L9.39: a preset overrides every setting below, so new nodes start on the settings themselves
                 "preset": (["None (Custom)", *cls.PRESETS.keys()], {"default": "None (Custom)", "tooltip":
                     "A preset overrides every setting below. None (Custom) uses them."}),
-                "operator": (cls.OPERATORS, {"default": "filmic_aces"}),
-                "exposure": ("FLOAT", {"default": 0.0, "min": -5.0, "max": 5.0, "step": 0.1}),
-                "gamma": ("FLOAT", {"default": 2.2, "min": 1.0, "max": 3.0, "step": 0.1}),
-                "white_point": ("FLOAT", {"default": 1.0, "min": 0.5, "max": 10.0, "step": 0.1}),
-                "contrast": ("FLOAT", {"default": 1.0, "min": 0.5, "max": 2.0, "step": 0.05}),
-                "saturation": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05}),
-                "highlight_compression": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05}),
-                "shadow_lift": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 0.2, "step": 0.01}),
+                "operator": (cls.OPERATORS, {"default": "filmic_aces", "tooltip": "Tone mapping curve used to compress HDR values into [0,1] display range."}),
+                "exposure": ("FLOAT", {"default": 0.0, "min": -5.0, "max": 5.0, "step": 0.1, "tooltip": "Pre-tonemap exposure shift in stops. Raising it brightens the image before compression; lowering it darkens it."}),
+                "gamma": ("FLOAT", {"default": 2.2, "min": 1.0, "max": 3.0, "step": 0.1, "tooltip": "Display encoding gamma applied at the end (x^(1/gamma)). Raising it brightens display midtones; lowering it keeps output darker."}),
+                "white_point": ("FLOAT", {"default": 1.0, "min": 0.5, "max": 10.0, "step": 0.1, "tooltip": "Linear reference white mapped to display white by the tone curve. Raising it preserves more highlight headroom; lowering it clips highlights sooner."}),
+                "contrast": ("FLOAT", {"default": 1.0, "min": 0.5, "max": 2.0, "step": 0.05, "tooltip": "Post-tonemap contrast around 0.5. Raising it increases punch; lowering it flattens contrast."}),
+                "saturation": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "Post-tonemap saturation multiplier around Rec.709 luminance. Raising it boosts color; 0 makes output greyscale."}),
+                "highlight_compression": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "Soft pre-tonemap rolloff strength for bright values. Raising it lowers the rolloff knee and compresses highlights more; 0 disables it."}),
+                "shadow_lift": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 0.2, "step": 0.01, "tooltip": "Pre-tonemap black lift added as shadow_lift*(1-img). Raising it brightens deep shadows; 0 leaves blacks untouched."}),
             },
         }
 
@@ -439,9 +439,9 @@ class HDRHistogram:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE",),
-                "mode": (cls.MODES, {"default": "luminance"}),
-                "show_clipping": ("BOOLEAN", {"default": True}),
+                "image": ("IMAGE", {"tooltip": "Scene-linear or SDR image batch to measure and plot in the histogram scope."}),
+                "mode": (cls.MODES, {"default": "luminance", "tooltip": "Plot Rec.709 luminance bars or separate R/G/B channel curves."}),
+                "show_clipping": ("BOOLEAN", {"default": True, "tooltip": "Draw a yellow vertical marker at linear value 1.0 when within the plotted range."}),
                 "stops_range": ("INT", {"default": 14, "min": 8, "max": 24,
                                 "tooltip": "Width of the stops axis (axis = stops), centred on 18% grey."}),
             },
@@ -656,16 +656,16 @@ class HDRExposureBlend:
             "required": {
                 "low_exposure": ("IMAGE", {"tooltip": "Darker bracket — preserves highlights."}),
                 "high_exposure": ("IMAGE", {"tooltip": "Brighter bracket — preserves shadows."}),
-                "blend_method": (cls.METHODS, {"default": "Mertens Fusion"}),
+                "blend_method": (cls.METHODS, {"default": "Mertens Fusion", "tooltip": "Algorithm used to fuse the exposure brackets into a single HDR image."}),
             },
             "optional": {
-                "mid_exposure": ("IMAGE",),
-                "shadow_weight": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.1}),
-                "highlight_weight": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.1}),
-                "transition_smoothness": ("FLOAT", {"default": 0.3, "min": 0.05, "max": 1.0, "step": 0.05}),
-                "exposure_offset_low": ("FLOAT", {"default": -2.0, "min": -6.0, "max": 0.0, "step": 0.5}),
-                "exposure_offset_high": ("FLOAT", {"default": 2.0, "min": 0.0, "max": 6.0, "step": 0.5}),
-                "exposure_offset_mid": ("FLOAT", {"default": 0.0, "min": -6.0, "max": 6.0, "step": 0.5}),
+                "mid_exposure": ("IMAGE", {"tooltip": "Optional middle-exposure bracket used by Mertens Fusion."}),
+                "shadow_weight": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.1, "tooltip": "Weight of the shadow mask in Shadow/Highlight Mask mode. Raising it favors high_exposure in dark areas."}),
+                "highlight_weight": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.1, "tooltip": "Weight of the highlight mask in Shadow/Highlight Mask mode. Raising it favors low_exposure in bright areas."}),
+                "transition_smoothness": ("FLOAT", {"default": 0.3, "min": 0.05, "max": 1.0, "step": 0.05, "tooltip": "Width of the luminance transition between brackets in Luminance Weighted and Shadow/Highlight Mask modes. Raising it softens the blend; lowering it makes it sharper."}),
+                "exposure_offset_low": ("FLOAT", {"default": -2.0, "min": -6.0, "max": 0.0, "step": 0.5, "tooltip": "Exposure offset in stops of low_exposure relative to 0 EV, used to normalize brightness before fusing. Lowering it boosts low_exposure more."}),
+                "exposure_offset_high": ("FLOAT", {"default": 2.0, "min": 0.0, "max": 6.0, "step": 0.5, "tooltip": "Exposure offset in stops of high_exposure relative to 0 EV, used to normalize brightness before fusing. Raising it attenuates high_exposure more."}),
+                "exposure_offset_mid": ("FLOAT", {"default": 0.0, "min": -6.0, "max": 6.0, "step": 0.5, "tooltip": "Exposure offset in stops of mid_exposure relative to 0 EV when mid_exposure is connected."}),
             },
         }
 
@@ -812,15 +812,15 @@ class HDRShadowHighlightRecovery:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE",),
-                "shadow_amount": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 2.0, "step": 0.05}),
-                "highlight_amount": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 2.0, "step": 0.05}),
+                "image": ("IMAGE", {"tooltip": "Scene-linear HDR image batch to recover shadow and highlight detail on."}),
+                "shadow_amount": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "Strength of shadow lifting. Raising it brightens dark areas more; 0 disables shadow lift."}),
+                "highlight_amount": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": "Strength of highlight compression. Raising it pulls super-white highlights down more; 0 disables highlight reduction."}),
             },
             "optional": {
-                "shadow_tone": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 0.5, "step": 0.01}),
-                "highlight_tone": ("FLOAT", {"default": 0.75, "min": 0.5, "max": 1.0, "step": 0.01}),
-                "color_correction": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.1}),
-                "local_contrast": ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.1}),
+                "shadow_tone": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 0.5, "step": 0.01, "tooltip": "Luminance scale controlling how far into midtones the shadow lift reaches. Raising it extends lifting to brighter shadows."}),
+                "highlight_tone": ("FLOAT", {"default": 0.75, "min": 0.5, "max": 1.0, "step": 0.01, "tooltip": "Luminance threshold above which highlight compression begins. Lowering it starts compressing highlights earlier."}),
+                "color_correction": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.1, "tooltip": "Desaturation amount applied to lifted shadows to avoid noisy color casts. Raising it reduces shadow saturation more."}),
+                "local_contrast": ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.1, "tooltip": "Local detail contrast around a large-radius luminance mean (requires SciPy when non-zero). Raising it sharpens local contrast; negative values soften it."}),
             },
         }
 
@@ -882,13 +882,13 @@ class HDRHighlightSynthesis:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE",),
-                "threshold": ("FLOAT", {"default": 0.95, "min": 0.5, "max": 1.0, "step": 0.01}),
-                "expansion": ("FLOAT", {"default": 1.5, "min": 1.0, "max": 4.0, "step": 0.1}),
-                "detail_amount": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 1.0, "step": 0.05}),
-                "detail_scale": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 5.0, "step": 0.1}),
-                "blend_mode": (["Add", "Screen"], {"default": "Add"}),
-                "seed": ("INT", {"default": 0, "min": 0, "max": 0xFFFFFFFFFFFFFFFF}),
+                "image": ("IMAGE", {"tooltip": "Input image batch whose clipped highlights will be expanded with procedural detail."}),
+                "threshold": ("FLOAT", {"default": 0.95, "min": 0.5, "max": 1.0, "step": 0.01, "tooltip": "Luminance threshold where highlight synthesis starts. Lowering it affects a broader highlight region; raising it restricts synthesis to near-white."}),
+                "expansion": ("FLOAT", {"default": 1.5, "min": 1.0, "max": 4.0, "step": 0.1, "tooltip": "Multiplier scaling highlight values above threshold. Raising it increases peak HDR brightness; 1.0 disables expansion."}),
+                "detail_amount": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 1.0, "step": 0.05, "tooltip": "Strength of procedural grain added into the synthesized highlight mask. Raising it adds stronger texture; 0 adds none."}),
+                "detail_scale": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 5.0, "step": 0.1, "tooltip": "Spatial scale of the procedural highlight grain. Raising it produces coarser grain; lowering it produces finer grain."}),
+                "blend_mode": (["Add", "Screen"], {"default": "Add", "tooltip": "How procedural highlight grain is combined with the expanded highlights (Add or Screen)."}),
+                "seed": ("INT", {"default": 0, "min": 0, "max": 0xFFFFFFFFFFFFFFFF, "tooltip": "Random seed for the procedural highlight grain (offset per frame in batches)."}),
             }
         }
 
@@ -958,18 +958,18 @@ class HDR360Generate:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "source_image": ("IMAGE",),
-                "projection_type": (cls.PROJECTIONS, {"default": "Equirectangular"}),
-                "output_width": ("INT", {"default": 256, "min": 64, "max": 8192, "step": 64}),
-                "output_height": ("INT", {"default": 128, "min": 32, "max": 4096, "step": 64}),
+                "source_image": ("IMAGE", {"tooltip": "Source image batch (e.g. chrome ball, cube map, or wide plate) to reproject into an equirectangular panorama."}),
+                "projection_type": (cls.PROJECTIONS, {"default": "Equirectangular", "tooltip": "Layout of source_image: Equirectangular, Cube_Map, Mirror_Ball (chrome ball), or Angular_Map."}),
+                "output_width": ("INT", {"default": 256, "min": 64, "max": 8192, "step": 64, "tooltip": "Width of the output equirectangular panorama in pixels. Raising it increases horizontal resolution."}),
+                "output_height": ("INT", {"default": 128, "min": 32, "max": 4096, "step": 64, "tooltip": "Height of the output equirectangular panorama in pixels. Raising it increases vertical resolution."}),
             },
             "optional": {
-                "horizontal_fov": ("FLOAT", {"default": 360.0, "min": 30.0, "max": 360.0, "step": 1.0}),
-                "vertical_fov": ("FLOAT", {"default": 180.0, "min": 15.0, "max": 180.0, "step": 1.0}),
-                "rotation_y": ("FLOAT", {"default": 0.0, "min": -180.0, "max": 180.0, "step": 1.0}),
-                "interpolation": (cls.INTERPOLATIONS, {"default": "Bilinear"}),
-                "fill_mode": (cls.FILLS, {"default": "Mirror"}),
-                "exposure_adjust": ("FLOAT", {"default": 0.0, "min": -5.0, "max": 5.0, "step": 0.1}),
+                "horizontal_fov": ("FLOAT", {"default": 360.0, "min": 30.0, "max": 360.0, "step": 1.0, "tooltip": "Horizontal field of view in degrees when projection_type is Equirectangular. Lowering it narrows coverage to a partial pan."}),
+                "vertical_fov": ("FLOAT", {"default": 180.0, "min": 15.0, "max": 180.0, "step": 1.0, "tooltip": "Vertical field of view in degrees when projection_type is Equirectangular. Lowering it narrows vertical coverage."}),
+                "rotation_y": ("FLOAT", {"default": 0.0, "min": -180.0, "max": 180.0, "step": 1.0, "tooltip": "Yaw rotation around the vertical Y axis in degrees. Raising or lowering it pans the panorama horizontally."}),
+                "interpolation": (cls.INTERPOLATIONS, {"default": "Bilinear", "tooltip": "OpenCV resampling filter used during remapping (Nearest, Bilinear, Bicubic, Lanczos)."}),
+                "fill_mode": (cls.FILLS, {"default": "Mirror", "tooltip": "How out-of-range UVs are filled: Mirror, Repeat, Black, or Edge clamp."}),
+                "exposure_adjust": ("FLOAT", {"default": 0.0, "min": -5.0, "max": 5.0, "step": 0.1, "tooltip": "Exposure multiplier in stops applied to the output panorama. Raising it brightens the environment map; lowering it dims it."}),
             },
         }
 

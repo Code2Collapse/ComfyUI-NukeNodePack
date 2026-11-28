@@ -25,30 +25,30 @@ class NukeMax_Levels:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE",),
+                "image": ("IMAGE", {"tooltip": "Input image batch whose RGB channels will be remapped; alpha is preserved."}),
                 "input_black": (
                     "FLOAT",
-                    {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01},
+                    {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Input level mapped to output_black. Raising it crushes shadows darker; lowering it lifts dark values."},
                 ),
                 "input_white": (
                     "FLOAT",
-                    {"default": 1.0, "min": 0.0, "max": 64.0, "step": 0.01},
+                    {"default": 1.0, "min": 0.0, "max": 64.0, "step": 0.01, "tooltip": "Input level mapped to output_white. Lowering it brightens and expands highlights; raising it compresses brights."},
                 ),
                 "gamma": (
                     "FLOAT",
-                    {"default": 1.0, "min": 0.1, "max": 3.0, "step": 0.01},
+                    {"default": 1.0, "min": 0.1, "max": 3.0, "step": 0.01, "tooltip": "Midtone gamma applied after input normalization. Raising it brightens midtones; lowering it darkens them."},
                 ),
                 "output_black": (
                     "FLOAT",
-                    {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01},
+                    {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Target level for input_black. Raising it lifts the black floor; lowering it keeps blacks deeper."},
                 ),
                 "output_white": (
                     "FLOAT",
-                    {"default": 1.0, "min": 0.0, "max": 64.0, "step": 0.01},
+                    {"default": 1.0, "min": 0.0, "max": 64.0, "step": 0.01, "tooltip": "Target level for input_white. Raising it boosts peak brightness; lowering it dims highlights."},
                 ),
                 "mix": (
                     "FLOAT",
-                    {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01},
+                    {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Blend between original RGB and graded result. Raising it increases the effect; 0 bypasses."},
                 ),
             },
             "optional": {

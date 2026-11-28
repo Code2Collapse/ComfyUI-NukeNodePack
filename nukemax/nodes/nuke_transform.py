@@ -55,8 +55,8 @@ class MotionBlur:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE", {}),
-                "type": (("linear", "rotational", "zoom"), {"default": "linear"}),
+                "image": ("IMAGE", {"tooltip": "Input image batch to apply accumulated motion blur to."}),
+                "type": (("linear", "rotational", "zoom"), {"default": "linear", "tooltip": "Motion blur mode: linear translation along angle, rotational spin around center, or radial zoom around center."}),
                 "distance": ("FLOAT", {"default": 20.0, "min": -4096.0, "max": 4096.0, "step": 0.5,
                                        "tooltip": "linear: travel in pixels."}),
                 "angle": ("FLOAT", {"default": 0.0, "min": -360.0, "max": 360.0, "step": 0.5,
@@ -67,11 +67,11 @@ class MotionBlur:
                                           "tooltip": "zoom: total scale change (0.1 = 10%)."}),
                 "samples": ("INT", {"default": 16, "min": 2, "max": 128,
                                     "tooltip": "More samples = smoother trail, linear cost."}),
-                "shutter": (("centred", "leading", "trailing"), {"default": "centred"}),
-                "center_x": ("FLOAT", {"default": 0.5, "min": -2.0, "max": 3.0, "step": 0.005}),
-                "center_y": ("FLOAT", {"default": 0.5, "min": -2.0, "max": 3.0, "step": 0.005}),
-                "filter": (_FILTERS, {"default": "bilinear"}),
-                "edges": (_EDGES, {"default": "edge"}),
+                "shutter": (("centred", "leading", "trailing"), {"default": "centred", "tooltip": "Shutter phase relative to the frame: centred spans [-0.5, +0.5], leading spans [0, +1], trailing spans [-1, 0]."}),
+                "center_x": ("FLOAT", {"default": 0.5, "min": -2.0, "max": 3.0, "step": 0.005, "tooltip": "Normalized horizontal pivot (0=left, 1=right) for rotational and zoom blur. Raising it shifts the center right."}),
+                "center_y": ("FLOAT", {"default": 0.5, "min": -2.0, "max": 3.0, "step": 0.005, "tooltip": "Normalized vertical pivot (0=top, 1=bottom) for rotational and zoom blur. Raising it shifts the center down."}),
+                "filter": (_FILTERS, {"default": "bilinear", "tooltip": "Resampling interpolation filter used for each motion-blur sample."}),
+                "edges": (_EDGES, {"default": "edge", "tooltip": "Out-of-bounds sampling behaviour: black pads with zeros, edge clamps border pixels, reflection mirrors."}),
             }
         }
 
@@ -146,8 +146,8 @@ class Matrix:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE", {}),
-                "size": (("3x3", "5x5"), {"default": "3x3"}),
+                "image": ("IMAGE", {"tooltip": "Input image batch to convolve with the custom kernel."}),
+                "size": (("3x3", "5x5"), {"default": "3x3", "tooltip": "Convolution kernel dimensions (9 weights for 3x3, 25 weights for 5x5)."}),
                 "kernel": ("STRING", {
                     "default": "0 0 0  0 1 0  0 0 0",
                     "multiline": True,
@@ -158,7 +158,7 @@ class Matrix:
                                          "preserved. Ignored when the sum is 0 (edge kernels)."}),
                 "include_alpha": ("BOOLEAN", {"default": False,
                                   "tooltip": "Filter the alpha channel too. Off keeps the matte crisp."}),
-                "mix": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
+                "mix": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Blend between the original image and the convolved result. Raising it increases the filter strength; 0 bypasses."}),
             }
         }
 
@@ -205,7 +205,7 @@ class FrameHold:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE", {}),
+                "image": ("IMAGE", {"tooltip": "Input image batch from which a single frame will be frozen and repeated."}),
                 "frame": ("INT", {"default": 0, "min": -4096, "max": 4096,
                                   "tooltip": "0-based index into the batch. Negative counts "
                                              "back from the end, like Python."}),

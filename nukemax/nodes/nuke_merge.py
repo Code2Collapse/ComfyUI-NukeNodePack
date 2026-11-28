@@ -83,10 +83,10 @@ class Copy:
             "required": {
                 "A": ("IMAGE", {"tooltip": "Source of the copied channels."}),
                 "B": ("IMAGE", {"tooltip": "Background. The output takes B's resolution."}),
-                "out_R": (_SOURCES, {"default": "B.R"}),
-                "out_G": (_SOURCES, {"default": "B.G"}),
-                "out_B": (_SOURCES, {"default": "B.B"}),
-                "out_A": (_SOURCES, {"default": "A.A"}),
+                "out_R": (_SOURCES, {"default": "B.R", "tooltip": "Source channel (from A, B, luminance, or constant 0/1) routed into output Red."}),
+                "out_G": (_SOURCES, {"default": "B.G", "tooltip": "Source channel (from A, B, luminance, or constant 0/1) routed into output Green."}),
+                "out_B": (_SOURCES, {"default": "B.B", "tooltip": "Source channel (from A, B, luminance, or constant 0/1) routed into output Blue."}),
+                "out_A": (_SOURCES, {"default": "A.A", "tooltip": "Source channel (from A, B, luminance, or constant 0/1) routed into output Alpha."}),
             }
         }
 
@@ -121,7 +121,7 @@ class HueKeyer:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE", {}),
+                "image": ("IMAGE", {"tooltip": "Input RGB or RGBA image batch to pull a hue-and-saturation matte from."}),
                 "hue_center": ("FLOAT", {"default": 120.0, "min": 0.0, "max": 360.0, "step": 1.0,
                                          "tooltip": "0=red, 60=yellow, 120=green, 180=cyan, "
                                                     "240=blue, 300=magenta."}),
@@ -132,8 +132,9 @@ class HueKeyer:
                 "min_saturation": ("FLOAT", {"default": 0.15, "min": 0.0, "max": 1.0, "step": 0.005,
                                              "tooltip": "Below this, a pixel is too grey to have a "
                                                         "reliable hue and is excluded."}),
-                "saturation_softness": ("FLOAT", {"default": 0.1, "min": 0.001, "max": 1.0, "step": 0.005}),
-                "invert": ("BOOLEAN", {"default": False}),
+                "saturation_softness": ("FLOAT", {"default": 0.1, "min": 0.001, "max": 1.0, "step": 0.005,
+                                                  "tooltip": "Transition width above min_saturation from excluded to full matte. Raising it softens the saturation cutoff; lowering it sharpens it."}),
+                "invert": ("BOOLEAN", {"default": False, "tooltip": "Invert the resulting matte (1 - matte) so everything outside the hue range is selected."}),
                 "set_alpha": ("BOOLEAN", {"default": True,
                               "tooltip": "Write the matte into the output image's alpha channel."}),
             }

@@ -31,7 +31,7 @@ class NukeMax_ViewerPro:
     @classmethod
     def INPUT_TYPES(cls):
         return {
-            "required": {"image": ("IMAGE",)},
+            "required": {"image": ("IMAGE", {"tooltip": "Primary image batch loaded into the viewer panel and passed through (unless apply_view_adjustment is on)."})},
             "optional": {
                 "alpha": ("MASK", {"tooltip": "Shown as the alpha channel when the image has none."}),
                 "image_b": ("IMAGE", {"tooltip": "B, for A/B compare (split / wipe, difference, heatmap, blink)."}),
@@ -49,8 +49,8 @@ class NukeMax_ViewerPro:
                                                       "untouched. On: exposure / gamma / gain below are applied."}),
                 "exposure": ("FLOAT", {"default": 0.0, "min": -20.0, "max": 20.0, "step": 0.1,
                                        "tooltip": "Stops. Used only when apply_view_adjustment is on."}),
-                "gamma": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 5.0, "step": 0.01}),
-                "gain": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 100.0, "step": 0.01}),
+                "gamma": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 5.0, "step": 0.01, "tooltip": "Viewer gamma applied when apply_view_adjustment is on. Raising it brightens midtones; lowering it darkens them."}),
+                "gain": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 100.0, "step": 0.01, "tooltip": "Linear multiplier applied when apply_view_adjustment is on. Raising it scales brightness up; lowering it scales it down."}),
             },
             "hidden": {"unique_id": "UNIQUE_ID"},
         }

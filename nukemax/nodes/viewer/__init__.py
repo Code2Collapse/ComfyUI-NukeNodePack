@@ -48,24 +48,24 @@ class NukeMax_Viewer:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE",),
+                "image": ("IMAGE", {"tooltip": "Input image batch to view and preview."}),
                 "channel": (
                     _CHANNEL_LABELS,
-                    {"default": "rgba"},
+                    {"default": "rgba", "tooltip": "Channel view mode: rgba, rgb, individual R/G/B/A planes, Rec.709 luminance, or matte (red overlay on transparent areas)."},
                 ),
                 "gamma": (
                     "FLOAT",
-                    {"default": 1.0, "min": 0.1, "max": 3.0, "step": 0.1},
+                    {"default": 1.0, "min": 0.1, "max": 3.0, "step": 0.1, "tooltip": "Viewer gamma applied as x^(1/gamma) after gain. Raising it brightens midtones; lowering it darkens them."},
                 ),
                 "gain": (
                     "FLOAT",
-                    {"default": 1.0, "min": 0.1, "max": 5.0, "step": 0.1},
+                    {"default": 1.0, "min": 0.1, "max": 5.0, "step": 0.1, "tooltip": "Linear multiplier applied to the image before gamma. Raising it brightens the view; lowering it dims it."},
                 ),
-                "show_overlay": ("BOOLEAN", {"default": False}),
-                "overlay_text": ("STRING", {"default": ""}),
+                "show_overlay": ("BOOLEAN", {"default": False, "tooltip": "When enabled and a mask is connected, tint masked pixels red in the viewer output and preview."}),
+                "overlay_text": ("STRING", {"default": "", "tooltip": "Optional text note displayed beneath the channel readout in the viewer widget."}),
             },
             "optional": {
-                "mask": ("MASK",),
+                "mask": ("MASK", {"tooltip": "Optional mask overlaid in red when show_overlay is enabled."}),
             },
         }
 

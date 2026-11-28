@@ -79,10 +79,10 @@ class Reformat:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "width": ("INT", {"default": 1920, "min": 1, "max": 16384}),
-            "height": ("INT", {"default": 1080, "min": 1, "max": 16384}),
-            "filter": (("bilinear", "bicubic", "nearest", "area"), {"default": "bilinear"}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to resize or reformat."}),
+            "width": ("INT", {"default": 1920, "min": 1, "max": 16384, "tooltip": "Target output width in pixels. Raising it outputs a wider frame; lowering it outputs a narrower frame."}),
+            "height": ("INT", {"default": 1080, "min": 1, "max": 16384, "tooltip": "Target output height in pixels (overridden when aspect_preset is not 'off'). Raising it outputs a taller frame."}),
+            "filter": (("bilinear", "bicubic", "nearest", "area"), {"default": "bilinear", "tooltip": "Resampling filter used when scaling the image to the target box."}),
             # Legacy values "none"/"fit"/"fill" still load from old workflows:
             # "none" is accepted as an alias of "distort" (that was its meaning).
             # "none" kept last so pre-rewrite workflows still validate; it is
@@ -96,8 +96,8 @@ class Reformat:
                                *_REFORMAT_RATIOS.keys()), {"default": "off",
                               "tooltip": "Overrides target height from width: named cinema ratio, "
                                          "the input's own ratio (from_input), or custom W:H below."}),
-            "custom_ratio_w": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.001}),
-            "custom_ratio_h": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.001}),
+            "custom_ratio_w": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.001, "tooltip": "Width numerator of the custom aspect ratio when aspect_preset is 'custom'. Raising it makes the output wider relative to height."}),
+            "custom_ratio_h": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.001, "tooltip": "Height denominator of the custom aspect ratio when aspect_preset is 'custom'. Raising it makes the output taller relative to width."}),
             "pad": (("black", "white", "transparent"), {"default": "black",
                     "tooltip": "Letterbox/pillarbox fill. 'transparent' outputs RGBA."}),
             "flip": ("BOOLEAN", {"default": False, "tooltip": "Mirror vertically (Nuke flip)."}),
@@ -185,20 +185,20 @@ class Crop:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "x": ("INT", {"default": 0, "min": 0, "max": 16384}),
-            "y": ("INT", {"default": 0, "min": 0, "max": 16384}),
-            "width": ("INT", {"default": 512, "min": 1, "max": 16384}),
-            "height": ("INT", {"default": 512, "min": 1, "max": 16384}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to crop."}),
+            "x": ("INT", {"default": 0, "min": 0, "max": 16384, "tooltip": "Left edge of the pixel crop box in pixels. Raising it moves the crop right."}),
+            "y": ("INT", {"default": 0, "min": 0, "max": 16384, "tooltip": "Top edge of the pixel crop box in pixels. Raising it moves the crop down."}),
+            "width": ("INT", {"default": 512, "min": 1, "max": 16384, "tooltip": "Width of the pixel crop box in pixels. Raising it includes more horizontal area."}),
+            "height": ("INT", {"default": 512, "min": 1, "max": 16384, "tooltip": "Height of the pixel crop box in pixels. Raising it includes more vertical area."}),
             "keep_canvas": ("BOOLEAN", {"default": False,
                             "tooltip": "Keep original size and black out everything outside the box."}),
         }, "optional": {
             "use_normalized_crop": ("BOOLEAN", {"default": False,
                 "tooltip": "When off (default), x/y/width/height are pixels (legacy)."}),
-            "norm_left": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01}),
-            "norm_right": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
-            "norm_top": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01}),
-            "norm_bottom": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
+            "norm_left": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Normalized left crop bound (0=left edge, 1=right edge) when use_normalized_crop is on. Raising it crops more from the left."}),
+            "norm_right": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Normalized right crop bound (0=left edge, 1=right edge) when use_normalized_crop is on. Lowering it crops more from the right."}),
+            "norm_top": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Normalized top crop bound (0=top edge, 1=bottom edge) when use_normalized_crop is on. Raising it crops more from the top."}),
+            "norm_bottom": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Normalized bottom crop bound (0=top edge, 1=bottom edge) when use_normalized_crop is on. Lowering it crops more from the bottom."}),
             "edge_softness": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 0.25, "step": 0.001,
                 "tooltip": "Soft edge feather in normalised coords; 0 = hard crop (legacy)."}),
         }}
@@ -252,12 +252,12 @@ class ColorCorrect:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "gain": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 10.0, "step": 0.01}),
-            "offset": ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.005}),
-            "gamma": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 5.0, "step": 0.01}),
-            "contrast": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01}),
-            "saturation": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to color-correct (alpha passes through untouched)."}),
+            "gain": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 10.0, "step": 0.01, "tooltip": "Linear RGB multiplier applied first. Raising it brightens highlights and midtones; lowering it dims the image."}),
+            "offset": ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.005, "tooltip": "Constant added to RGB after gain. Raising it lifts overall brightness; lowering it darkens."}),
+            "gamma": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 5.0, "step": 0.01, "tooltip": "Midtone gamma applied as x^(1/gamma) for positive values. Raising it brightens midtones; lowering it darkens them."}),
+            "contrast": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Contrast multiplier around 0.5. Raising it separates brights and darks; lowering it flattens toward 0.5."}),
+            "saturation": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Color saturation around Rec.709 luminance. Raising it intensifies colors; lowering it desaturates (0 = greyscale)."}),
         }}
 
     def execute(self, image, gain, offset, gamma, contrast, saturation):
@@ -293,9 +293,9 @@ class Clamp:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "minimum": ("FLOAT", {"default": 0.0, "min": -10.0, "max": 10.0, "step": 0.01}),
-            "maximum": ("FLOAT", {"default": 1.0, "min": -10.0, "max": 10.0, "step": 0.01}),
+            "image": ("IMAGE", {"tooltip": "Input image batch whose channel values will be clamped."}),
+            "minimum": ("FLOAT", {"default": 0.0, "min": -10.0, "max": 10.0, "step": 0.01, "tooltip": "Lower clamp bound; values below this are raised to minimum. Raising it clips darker shadows."}),
+            "maximum": ("FLOAT", {"default": 1.0, "min": -10.0, "max": 10.0, "step": 0.01, "tooltip": "Upper clamp bound; values above this are capped at maximum. Lowering it clips bright highlights."}),
         }}
 
     def execute(self, image, minimum, maximum):
@@ -322,8 +322,8 @@ class Saturation:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "saturation": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01}),
+            "image": ("IMAGE", {"tooltip": "Input image batch whose RGB saturation will be adjusted."}),
+            "saturation": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Saturation multiplier around Rec.709 luminance. Raising it boosts color intensity; lowering it desaturates (0 = greyscale)."}),
         }}
 
     def execute(self, image, saturation):
@@ -353,10 +353,10 @@ class Glow:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "threshold": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 1.0, "step": 0.01}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to add an additive bloom glow onto."}),
+            "threshold": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Minimum luminance required to contribute to the glow. Raising it restricts glow to brighter highlights; lowering it lets midtones glow."}),
             "size": ("INT", {"default": 12, "min": 1, "max": 256, "tooltip": "Glow radius in pixels."}),
-            "intensity": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 5.0, "step": 0.05}),
+            "intensity": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 5.0, "step": 0.05, "tooltip": "Multiplier on the blurred glow halo added back to the image. Raising it makes the glow brighter; 0 disables it."}),
         }}
 
     def execute(self, image, threshold, size, intensity):
@@ -389,7 +389,7 @@ class ErodeDilate:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to erode or dilate across all channels."}),
             "size": ("INT", {"default": 0, "min": -64, "max": 64,
                      "tooltip": "Pixels: negative = erode, positive = dilate, 0 = passthrough."}),
         }}

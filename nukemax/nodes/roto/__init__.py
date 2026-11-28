@@ -434,13 +434,13 @@ class RotoKeyframeInterp:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "roto": ("ROTO_SHAPE", {}),
+                "roto": ("ROTO_SHAPE", {"tooltip": "Sparse-keyframe roto shape to interpolate across frames."}),
                 "keyframe_indices": ("STRING", {
                     "default": "0,9",
                     "tooltip": "Comma-separated 0-based frame indices the input keyframes correspond to.",
                 }),
-                "frame_count": ("INT", {"default": 10, "min": 1, "max": 4096}),
-                "easing": (("linear", "smoothstep", "smootherstep"), {"default": "smoothstep"}),
+                "frame_count": ("INT", {"default": 10, "min": 1, "max": 4096, "tooltip": "Total number of output frames to generate. Raising it extends the sequence; lowering it shortens it."}),
+                "easing": (("linear", "smoothstep", "smootherstep"), {"default": "smoothstep", "tooltip": "Interpolation curve between adjacent keyframes: linear moves at constant speed, while smoothstep and smootherstep ease in and out."}),
             },
         }
 

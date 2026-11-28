@@ -145,16 +145,16 @@ class Grade:
 
     @classmethod
     def INPUT_TYPES(cls):
-        f = lambda d, lo, hi, st=0.001: ("FLOAT", {"default": d, "min": lo, "max": hi, "step": st})
+        f = lambda d, lo, hi, st=0.001, tt="": ("FLOAT", {"default": d, "min": lo, "max": hi, "step": st, "tooltip": tt})
         return {"required": {
-            "image": ("IMAGE", {}),
-            "blackpoint": f(0.0, -1.0, 1.0),
-            "whitepoint": f(1.0, 0.0, 4.0),
-            "lift": f(0.0, -1.0, 1.0),
-            "gain": f(1.0, 0.0, 4.0),
-            "multiply": f(1.0, 0.0, 8.0),
-            "offset": f(0.0, -1.0, 1.0),
-            "gamma": f(1.0, 0.01, 5.0, 0.01),
+            "image": ("IMAGE", {"tooltip": "Input image batch to grade (alpha passes through untouched)."}),
+            "blackpoint": f(0.0, -1.0, 1.0, tt="Input level mapped to lift. Raising it darkens shadows and crushes blacks; lowering it lifts dark values."),
+            "whitepoint": f(1.0, 0.0, 4.0, tt="Input level mapped to gain. Lowering it brightens highlights; raising it compresses brights."),
+            "lift": f(0.0, -1.0, 1.0, tt="Output value at blackpoint. Raising it lifts shadows; lowering it deepens blacks."),
+            "gain": f(1.0, 0.0, 4.0, tt="Output value at whitepoint. Raising it brightens highlights; lowering it dims them."),
+            "multiply": f(1.0, 0.0, 8.0, tt="Overall linear multiplier applied to (gain - lift). Raising it increases contrast and brightness; lowering it dims the image."),
+            "offset": f(0.0, -1.0, 1.0, tt="Constant added to all RGB values before gamma. Raising it brightens the entire image uniformly; lowering it darkens it."),
+            "gamma": f(1.0, 0.01, 5.0, 0.01, tt="Midtone gamma exponent (1/gamma). Raising it brightens midtones; lowering it darkens them."),
         }, "optional": {
             "mask": ("MASK", {"tooltip": "Where the grade applies; another size is resized to the image."}),
             # L9.39, appended (saved widgets keep their positions): Nuke Grade's own knobs
@@ -211,9 +211,12 @@ class Multiply:
 
     @classmethod
     def INPUT_TYPES(cls):
-        f = lambda: ("FLOAT", {"default": 1.0, "min": 0.0, "max": 16.0, "step": 0.01})
-        return {"required": {"image": ("IMAGE", {}),
-                             "value": f(), "red": f(), "green": f(), "blue": f()}}
+        f = lambda tt: ("FLOAT", {"default": 1.0, "min": 0.0, "max": 16.0, "step": 0.01, "tooltip": tt})
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch whose RGB channels will be multiplied (alpha is preserved)."}),
+                             "value": f("Master multiplier applied across all RGB channels. Raising it brightens the image linearly; 0 makes it black."),
+                             "red": f("Red channel multiplier combined with value. Raising it boosts red; lowering it reduces red."),
+                             "green": f("Green channel multiplier combined with value. Raising it boosts green; lowering it reduces green."),
+                             "blue": f("Blue channel multiplier combined with value. Raising it boosts blue; lowering it reduces blue.")}}
 
     def execute(self, image, value, red, green, blue):
         require_image_bhwc(image)
@@ -236,8 +239,8 @@ class Gamma:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}),
-                             "gamma": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 5.0, "step": 0.01})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch whose positive RGB values will be gamma-corrected (alpha is preserved)."}),
+                             "gamma": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 5.0, "step": 0.01, "tooltip": "Gamma value applied as x^(1/gamma). Raising it brightens midtones; lowering it darkens them."})}}
 
     def execute(self, image, gamma):
         require_image_bhwc(image)
@@ -261,7 +264,7 @@ class Invert:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch whose RGB channels will be inverted (1 - RGB; alpha is preserved)."})}}
 
     def execute(self, image):
         require_image_bhwc(image)
@@ -283,14 +286,14 @@ class Exposure:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}),
-                             "stops": ("FLOAT", {"default": 0.0, "min": -10.0, "max": 10.0, "step": 0.1})},
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch whose RGB brightness will be adjusted (alpha is preserved)."}),
+                             "stops": ("FLOAT", {"default": 0.0, "min": -10.0, "max": 10.0, "step": 0.1, "tooltip": "Exposure shift in the chosen unit (f-stops, printer lights, or film density). Raising it brightens in stops/lights or darkens in film density."})},
                 "optional": {
                     "exposure_mode": (("stops", "printer_lights", "film_density"), {
                         "default": "stops",
                         "tooltip": "Unit for the stops knob: f-stops, printer lights, or film density."}),
-                    "multiply": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 10.0, "step": 0.01}),
-                    "offset": ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.01}),
+                    "multiply": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 10.0, "step": 0.01, "tooltip": "Additional linear multiplier applied after exposure scaling. Raising it boosts brightness; 0 outputs offset only."}),
+                    "offset": ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.01, "tooltip": "Constant added to RGB after exposure and multiply. Raising it lifts darks uniformly; lowering it darkens."}),
                     "preserve_highlights": ("BOOLEAN", {"default": True,
                         "tooltip": "On (default since L9.39): linear float, values above 1 stay. Off: clamp to "
                                    "0-1 (older workflows keep the value they were saved with)."}),
@@ -390,9 +393,9 @@ class Merge:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "A": ("IMAGE", {}),
-            "B": ("IMAGE", {}),
-            "operation": (_MERGE_OPS, {"default": "over"}),
+            "A": ("IMAGE", {"tooltip": "Foreground image batch (resized to match B's dimensions)."}),
+            "B": ("IMAGE", {"tooltip": "Background image batch whose resolution defines the output format."}),
+            "operation": (_MERGE_OPS, {"default": "over", "tooltip": "Nuke Porter-Duff or blend operator applied across RGB and alpha (e.g. over, plus, multiply, screen, difference)."}),
             "mix": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,
                     "tooltip": "Blend the merge result back toward B (1 = full merge)."}),
         }, "optional": {
@@ -439,8 +442,8 @@ class Dissolve:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"A": ("IMAGE", {}), "B": ("IMAGE", {}),
-                             "which": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01})}}
+        return {"required": {"A": ("IMAGE", {"tooltip": "First image batch (selected when which is 0.0)."}), "B": ("IMAGE", {"tooltip": "Second image batch (resized and channel-matched to A; selected when which is 1.0)."}),
+                             "which": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Cross-dissolve weight between A and B. Raising it shifts from A (0) toward B (1)."})}}
 
     def execute(self, A, B, which):
         require_image_bhwc(A); require_image_bhwc(B)
@@ -463,7 +466,7 @@ class Keymix:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"A": ("IMAGE", {}), "B": ("IMAGE", {}), "mask": ("MASK", {})}}
+        return {"required": {"A": ("IMAGE", {"tooltip": "Foreground image batch placed where mask is 1."}), "B": ("IMAGE", {"tooltip": "Background image batch placed where mask is 0."}), "mask": ("MASK", {"tooltip": "Blend matte selecting A (1) over B (0)."})}}
 
     def execute(self, A, B, mask):
         require_image_bhwc(A); require_image_bhwc(B)
@@ -489,11 +492,11 @@ class Transform:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "translate_x": ("FLOAT", {"default": 0.0, "min": -8192, "max": 8192, "step": 1}),
-            "translate_y": ("FLOAT", {"default": 0.0, "min": -8192, "max": 8192, "step": 1}),
-            "rotate": ("FLOAT", {"default": 0.0, "min": -360.0, "max": 360.0, "step": 0.1}),
-            "scale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 16.0, "step": 0.01}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to transform."}),
+            "translate_x": ("FLOAT", {"default": 0.0, "min": -8192, "max": 8192, "step": 1, "tooltip": "Horizontal shift in pixels. Raising it moves the image right; lowering it moves it left."}),
+            "translate_y": ("FLOAT", {"default": 0.0, "min": -8192, "max": 8192, "step": 1, "tooltip": "Vertical shift in pixels. Raising it moves the image down; lowering it moves it up."}),
+            "rotate": ("FLOAT", {"default": 0.0, "min": -360.0, "max": 360.0, "step": 0.1, "tooltip": "Rotation angle in degrees around the transform center. Raising it rotates further clockwise/positive."}),
+            "scale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 16.0, "step": 0.01, "tooltip": "Uniform scale multiplier. Raising it enlarges the image; lowering it shrinks it."}),
             # NOTE: lanczos / keys / mitchell were briefly offered here and every
             # one of them silently ran bicubic. F.grid_sample supports only
             # nearest / bilinear / bicubic, and an arbitrary affine warp cannot
@@ -501,16 +504,16 @@ class Transform:
             # filter that quietly does something else is worse than not offering
             # it - a compositor picking "lanczos" would be measuring a lie.
             "filter": (("bilinear", "nearest", "bicubic"),
-                       {"default": "bilinear"}),
-            "wrap": (("black", "edge", "reflection"), {"default": "black"}),
+                       {"default": "bilinear", "tooltip": "Resampling interpolation filter used during the affine warp."}),
+            "wrap": (("black", "edge", "reflection"), {"default": "black", "tooltip": "How pixels outside the source frame are filled: black (zeros), edge (border clamp), or reflection."}),
         }, "optional": {
             "center_x": ("FLOAT", {"default": -1.0, "min": -8192, "max": 8192, "step": 1,
                          "tooltip": "-1 = image centre (legacy default)."}),
-            "center_y": ("FLOAT", {"default": -1.0, "min": -8192, "max": 8192, "step": 1}),
-            "skew_x": ("FLOAT", {"default": 0.0, "min": -89.0, "max": 89.0, "step": 0.1}),
-            "skew_y": ("FLOAT", {"default": 0.0, "min": -89.0, "max": 89.0, "step": 0.1}),
-            "scale_x": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 16.0, "step": 0.01}),
-            "scale_y": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 16.0, "step": 0.01}),
+            "center_y": ("FLOAT", {"default": -1.0, "min": -8192, "max": 8192, "step": 1, "tooltip": "Vertical pivot coordinate in pixels for rotation, scale, and skew (-1 uses image center). Raising it moves the pivot down."}),
+            "skew_x": ("FLOAT", {"default": 0.0, "min": -89.0, "max": 89.0, "step": 0.1, "tooltip": "Horizontal skew angle in degrees. Raising or lowering it shears horizontally."}),
+            "skew_y": ("FLOAT", {"default": 0.0, "min": -89.0, "max": 89.0, "step": 0.1, "tooltip": "Vertical skew angle in degrees. Raising or lowering it shears vertically."}),
+            "scale_x": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 16.0, "step": 0.01, "tooltip": "Additional horizontal scale multiplier combined with scale. Raising it stretches horizontally; lowering it squashes."}),
+            "scale_y": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 16.0, "step": 0.01, "tooltip": "Additional vertical scale multiplier combined with scale. Raising it stretches vertically; lowering it squashes."}),
             # L9.39, appended
             "invert": ("BOOLEAN", {"default": False,
                        "tooltip": "Apply the inverse transform (undoes this one with the same settings)."}),
@@ -581,9 +584,9 @@ class Mirror:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}),
-                             "flop_horizontal": ("BOOLEAN", {"default": False}),
-                             "flip_vertical": ("BOOLEAN", {"default": False})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch to mirror."}),
+                             "flop_horizontal": ("BOOLEAN", {"default": False, "tooltip": "Mirror the image left-to-right across the vertical axis."}),
+                             "flip_vertical": ("BOOLEAN", {"default": False, "tooltip": "Mirror the image top-to-bottom across the horizontal axis."})}}
 
     def execute(self, image, flop_horizontal, flip_vertical):
         require_image_bhwc(image)
@@ -635,9 +638,9 @@ class Sharpen:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}),
-                             "amount": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 8.0, "step": 0.05}),
-                             "size": ("INT", {"default": 3, "min": 1, "max": 64})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch to sharpen (alpha is preserved)."}),
+                             "amount": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 8.0, "step": 0.05, "tooltip": "Unsharp-mask gain added back to RGB. Raising it sharpens edges more; 0 leaves the image unchanged."}),
+                             "size": ("INT", {"default": 3, "min": 1, "max": 64, "tooltip": "Gaussian blur radius in pixels for the unsharp mask. Raising it targets broader edge halos; lowering it targets fine detail."})}}
 
     def execute(self, image, amount, size):
         require_image_bhwc(image)
@@ -671,8 +674,8 @@ class Median:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE", {}),
-                             "size": ("INT", {"default": 1, "min": 1, "max": 8})}}
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch to median-filter (alpha is preserved)."}),
+                             "size": ("INT", {"default": 1, "min": 1, "max": 8, "tooltip": "Window radius in pixels (kernel width 2*size+1). Raising it removes larger speckles and smooths more detail; lowering it preserves finer structure."})}}
 
     def execute(self, image, size):
         require_image_bhwc(image)
@@ -711,10 +714,10 @@ class Constant:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "width": ("INT", {"default": 1920, "min": 1, "max": 16384}),
-            "height": ("INT", {"default": 1080, "min": 1, "max": 16384}),
-            "color": ("STRING", {"default": "#000000"}),
-            "batch": ("INT", {"default": 1, "min": 1, "max": 64}),
+            "width": ("INT", {"default": 1920, "min": 1, "max": 16384, "tooltip": "Output image width in pixels. Raising it creates a wider frame."}),
+            "height": ("INT", {"default": 1080, "min": 1, "max": 16384, "tooltip": "Output image height in pixels. Raising it creates a taller frame."}),
+            "color": ("STRING", {"default": "#000000", "tooltip": "Hex color string (#RGB, #RRGGBB, or #RRGGBBAA) filling the constant image."}),
+            "batch": ("INT", {"default": 1, "min": 1, "max": 64, "tooltip": "Number of identical frames in the generated batch. Raising it outputs more frames."}),
         }}
 
     def execute(self, width, height, color, batch):
@@ -739,9 +742,9 @@ class CheckerBoard:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "width": ("INT", {"default": 1920, "min": 1, "max": 16384}),
-            "height": ("INT", {"default": 1080, "min": 1, "max": 16384}),
-            "size": ("INT", {"default": 64, "min": 1, "max": 2048}),
+            "width": ("INT", {"default": 1920, "min": 1, "max": 16384, "tooltip": "Output checkerboard width in pixels. Raising it creates a wider frame."}),
+            "height": ("INT", {"default": 1080, "min": 1, "max": 16384, "tooltip": "Output checkerboard height in pixels. Raising it creates a taller frame."}),
+            "size": ("INT", {"default": 64, "min": 1, "max": 2048, "tooltip": "Side length of each checkerboard square in pixels. Raising it draws larger squares; lowering it draws finer tiles."}),
         }}
 
     def execute(self, width, height, size):
@@ -768,8 +771,8 @@ class ColorBars:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "width": ("INT", {"default": 1920, "min": 8, "max": 16384}),
-            "height": ("INT", {"default": 1080, "min": 8, "max": 16384}),
+            "width": ("INT", {"default": 1920, "min": 8, "max": 16384, "tooltip": "Output color-bars width in pixels. Raising it creates a wider frame."}),
+            "height": ("INT", {"default": 1080, "min": 8, "max": 16384, "tooltip": "Output color-bars height in pixels. Raising it creates a taller frame."}),
         }}
 
     def execute(self, width, height):
@@ -798,11 +801,11 @@ class Ramp:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "width": ("INT", {"default": 1920, "min": 8, "max": 16384}),
-            "height": ("INT", {"default": 1080, "min": 8, "max": 16384}),
-            "direction": (("horizontal", "vertical"), {"default": "horizontal"}),
-            "start": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01}),
-            "end": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
+            "width": ("INT", {"default": 1920, "min": 8, "max": 16384, "tooltip": "Output ramp width in pixels. Raising it creates a wider frame."}),
+            "height": ("INT", {"default": 1080, "min": 8, "max": 16384, "tooltip": "Output ramp height in pixels. Raising it creates a taller frame."}),
+            "direction": (("horizontal", "vertical"), {"default": "horizontal", "tooltip": "Ramp axis when extended_pattern is 'off' (left-to-right or top-to-bottom)."}),
+            "start": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Starting brightness at the beginning/center of the ramp. Raising it brightens the start value."}),
+            "end": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Ending brightness at the end/edge of the ramp. Lowering it dims the end value."}),
         }, "optional": {
             "extended_pattern": (("off", "radial", "diagonal", "checkerboard"), {
                 "default": "off",

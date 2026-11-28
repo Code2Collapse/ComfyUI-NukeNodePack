@@ -60,11 +60,11 @@ class ShuffleImage:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE", {}),
-                "out_R": (_CH_OPTS, {"default": "R"}),
-                "out_G": (_CH_OPTS, {"default": "G"}),
-                "out_B": (_CH_OPTS, {"default": "B"}),
-                "out_A": (_CH_OPTS, {"default": "A"}),
+                "image": ("IMAGE", {"tooltip": "Source image batch whose channels will be remapped."}),
+                "out_R": (_CH_OPTS, {"default": "R", "tooltip": "Source channel, luminance, constant (0/1), or inverted channel to route into output Red."}),
+                "out_G": (_CH_OPTS, {"default": "G", "tooltip": "Source channel, luminance, constant (0/1), or inverted channel to route into output Green."}),
+                "out_B": (_CH_OPTS, {"default": "B", "tooltip": "Source channel, luminance, constant (0/1), or inverted channel to route into output Blue."}),
+                "out_A": (_CH_OPTS, {"default": "A", "tooltip": "Source channel, luminance, constant (0/1), or inverted channel to route into output Alpha."}),
             },
             "optional": {
                 # L9.39, appended: the IMAGE output used to be RGB always (alpha only on the MASK output)
@@ -102,7 +102,7 @@ class ShuffleLatent:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "latent": ("LATENT", {}),
+                "latent": ("LATENT", {"tooltip": "Source 4D image or 5D video latent whose channels will be remapped."}),
                 "mapping": ("STRING", {
                     "default": "0,1,2,3",
                     "tooltip": "Comma-separated source-channel indices (or 'z' for zero, 'o' for one) for each "

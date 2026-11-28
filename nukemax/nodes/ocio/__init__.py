@@ -294,9 +294,9 @@ class OCIOLogConvert:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "config": (_list_configs(), {}),
-            "operation": (("log_to_linear", "linear_to_log"), {"default": "log_to_linear"}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to convert between scene_linear and compositing_log roles."}),
+            "config": (_list_configs(), {"tooltip": "OCIO config defining the scene_linear and compositing_log roles."}),
+            "operation": (("log_to_linear", "linear_to_log"), {"default": "log_to_linear", "tooltip": "Conversion direction: log_to_linear decodes compositing log to scene linear; linear_to_log encodes scene linear to log."}),
         }, "optional": {"ocio_config": ("NUKEMAX_OCIO_CONFIG", {"tooltip": "From NukeMax OCIO Config Manager; overrides config."}),}}
 
     def execute(self, image: torch.Tensor, config: str, operation: str, ocio_config=None):
@@ -339,9 +339,9 @@ class OCIODisplay:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "config": (_list_configs(), {}),
-            "input_colorspace": ("STRING", {"default": "ACEScg"}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to transform through the OCIO display/view pipeline."}),
+            "config": (_list_configs(), {"tooltip": "OCIO config providing the displays, views, and input colorspace."}),
+            "input_colorspace": ("STRING", {"default": "ACEScg", "tooltip": "Source colorspace name of the input image (or target space when invert is enabled)."}),
             "display": ("STRING", {"default": "", "tooltip": "Blank = config default display."}),
             "view": ("STRING", {"default": "", "tooltip": "Blank = default view for the display."}),
         }, "optional": {

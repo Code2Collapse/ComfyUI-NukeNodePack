@@ -113,11 +113,11 @@ class Blur:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "size": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 256.0, "step": 0.5}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to apply separable Gaussian blur to."}),
+            "size": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 256.0, "step": 0.5, "tooltip": "Vertical blur radius in pixels (horizontal radius is size * aspect). Raising it blurs more strongly; 0 leaves the image sharp."}),
             "aspect": ("FLOAT", {"default": 1.0, "min": 0.05, "max": 20.0, "step": 0.05,
                                  "tooltip": "vertical = size, horizontal = size*aspect"}),
-            "blur_alpha": ("BOOLEAN", {"default": True}),
+            "blur_alpha": ("BOOLEAN", {"default": True, "tooltip": "Blur the alpha channel along with RGB; turn off to keep the alpha matte crisp."}),
         }}
     def execute(self, image, size, aspect, blur_alpha):
         require_image_bhwc(image)
@@ -139,9 +139,9 @@ class EdgeDetect:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "operator": (["sobel", "prewitt", "laplacian", "roberts"], {}),
-            "gain": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 16.0, "step": 0.1}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to detect edges on."}),
+            "operator": (["sobel", "prewitt", "laplacian", "roberts"], {"tooltip": "3x3 edge-detection filter kernel (sobel, prewitt, laplacian, or roberts)."}),
+            "gain": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 16.0, "step": 0.1, "tooltip": "Multiplier applied to edge magnitudes before clamping to [0,1]. Raising it makes fainter edges brighter; lowering it dims them."}),
             "colored": ("BOOLEAN", {"default": False, "tooltip": "Per-channel edges instead of luma."}),
         }}
     def _grad(self, x, operator):
@@ -180,9 +180,9 @@ class Emboss:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "angle": ("FLOAT", {"default": 135.0, "min": 0.0, "max": 360.0, "step": 5.0}),
-            "amount": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 5.0, "step": 0.1}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to apply directional relief embossing to (alpha is preserved)."}),
+            "angle": ("FLOAT", {"default": 135.0, "min": 0.0, "max": 360.0, "step": 5.0, "tooltip": "Light direction angle in degrees for the emboss relief kernel. Changing it rotates the highlight/shadow direction."}),
+            "amount": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 5.0, "step": 0.1, "tooltip": "Strength multiplier for the emboss relief. Raising it deepens the relief contrast; 0 flattens it."}),
             "grey": ("BOOLEAN", {"default": True, "tooltip": "Bias to mid-grey like a classic emboss."}),
         }}
     def execute(self, image, angle, amount, grey):
@@ -210,10 +210,10 @@ class Bilateral:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "size": ("INT", {"default": 5, "min": 1, "max": 25}),
-            "sigma_space": ("FLOAT", {"default": 4.0, "min": 0.5, "max": 50.0, "step": 0.5}),
-            "sigma_color": ("FLOAT", {"default": 0.1, "min": 0.01, "max": 1.0, "step": 0.01}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to smooth while preserving edges (alpha is preserved)."}),
+            "size": ("INT", {"default": 5, "min": 1, "max": 25, "tooltip": "Spatial neighborhood radius in pixels (diameter 2*size+1). Raising it smooths broader areas; lowering it keeps filtering local."}),
+            "sigma_space": ("FLOAT", {"default": 4.0, "min": 0.5, "max": 50.0, "step": 0.5, "tooltip": "Spatial Gaussian falloff in pixels. Raising it gives distant pixels in the window more weight; lowering it concentrates weight near the center."}),
+            "sigma_color": ("FLOAT", {"default": 0.1, "min": 0.01, "max": 1.0, "step": 0.01, "tooltip": "Color-difference tolerance for blending across edges. Raising it smooths across stronger edges; lowering it preserves finer contrast edges."}),
         }}
     def execute(self, image, size, sigma_space, sigma_color):
         require_image_bhwc(image)
@@ -255,11 +255,11 @@ class ZDefocus:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to defocus by depth (alpha is preserved)."}),
             "depth": ("IMAGE", {"tooltip": "Depth map (0=near .. 1=far). Luma is used."}),
-            "focus_depth": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01}),
-            "max_blur": ("FLOAT", {"default": 24.0, "min": 0.0, "max": 128.0, "step": 1.0}),
-            "layers": ("INT", {"default": 6, "min": 2, "max": 16}),
+            "focus_depth": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Normalized depth value kept sharply in focus. Raising it focuses farther back; lowering it focuses closer."}),
+            "max_blur": ("FLOAT", {"default": 24.0, "min": 0.0, "max": 128.0, "step": 1.0, "tooltip": "Maximum blur radius in pixels at the farthest distance from focus_depth. Raising it increases out-of-focus blur; 0 disables blur."}),
+            "layers": ("INT", {"default": 6, "min": 2, "max": 16, "tooltip": "Number of discrete depth blur bands composited. Raising it produces smoother depth transitions at higher compute cost."}),
         }}
     def execute(self, image, depth, focus_depth, max_blur, layers):
         require_image_bhwc(image)
@@ -295,9 +295,9 @@ class MinMax:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "operation": (["max (dilate)", "min (erode)", "range"], {}),
-            "size": ("INT", {"default": 3, "min": 1, "max": 49}),
+            "image": ("IMAGE", {"tooltip": "Input image batch for morphological filtering (alpha is preserved)."}),
+            "operation": (["max (dilate)", "min (erode)", "range"], {"tooltip": "Morphological operator: max (dilate) expands brights, min (erode) shrinks brights, range outputs max - min."}),
+            "size": ("INT", {"default": 3, "min": 1, "max": 49, "tooltip": "Window radius in pixels (kernel size 2*size+1). Raising it expands or erodes over a wider neighborhood; lowering it keeps changes tighter."}),
         }}
     def execute(self, image, operation, size):
         require_image_bhwc(image)
@@ -326,10 +326,10 @@ class Position:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "x": ("INT", {"default": 0, "min": -16384, "max": 16384}),
-            "y": ("INT", {"default": 0, "min": -16384, "max": 16384}),
-            "wrap": ("BOOLEAN", {"default": False}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to shift by exact integer pixel offsets."}),
+            "x": ("INT", {"default": 0, "min": -16384, "max": 16384, "tooltip": "Horizontal integer pixel shift. Raising it moves the image right; lowering it moves it left."}),
+            "y": ("INT", {"default": 0, "min": -16384, "max": 16384, "tooltip": "Vertical integer pixel shift using Nuke convention (positive up). Raising it moves the image up; lowering it moves it down."}),
+            "wrap": ("BOOLEAN", {"default": False, "tooltip": "Wrap shifted pixels around the opposite frame edges instead of filling uncovered borders with black."}),
         }}
     def execute(self, image, x, y, wrap):
         require_image_bhwc(image)
@@ -359,10 +359,10 @@ class ContactSheet:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
+            "image": ("IMAGE", {"tooltip": "Image batch whose frames will be tiled into a single contact sheet."}),
             "columns": ("INT", {"default": 0, "min": 0, "max": 64,
                                  "tooltip": "0 = auto (near-square)."}),
-            "gap": ("INT", {"default": 4, "min": 0, "max": 256}),
+            "gap": ("INT", {"default": 4, "min": 0, "max": 256, "tooltip": "Spacing in pixels between adjacent tiles in the sheet. Raising it widens the gaps; 0 packs tiles flush."}),
         }, "optional": {
             # A22 L9.137, appended (1.0 = as before): the sheet holds as many pixels as the clip
             "tile_scale": ("FLOAT", {"default": 1.0, "min": 0.05, "max": 1.0, "step": 0.05,
@@ -409,7 +409,7 @@ class AppendClip:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"a": ("IMAGE", {})}, "optional": {"b": ("IMAGE", {}), "c": ("IMAGE", {})}}
+        return {"required": {"a": ("IMAGE", {"tooltip": "First image batch; defines the output resolution and channel count."})}, "optional": {"b": ("IMAGE", {"tooltip": "Optional second image batch appended after a (resized/channel-matched to a)."}), "c": ("IMAGE", {"tooltip": "Optional third image batch appended after b (resized/channel-matched to a)."})}}
     def _match(self, ref, x):
         if x.shape[1:3] != ref.shape[1:3]:
             x = F.interpolate(x.permute(0, 3, 1, 2), size=ref.shape[1:3], mode="bilinear",
@@ -442,12 +442,12 @@ class Text:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "text": ("STRING", {"default": "NukeMax", "multiline": True}),
-            "size": ("INT", {"default": 48, "min": 4, "max": 1024}),
-            "x": ("FLOAT", {"default": 0.05, "min": 0.0, "max": 1.0, "step": 0.005}),
-            "y": ("FLOAT", {"default": 0.05, "min": 0.0, "max": 1.0, "step": 0.005}),
-            "color": ("STRING", {"default": "#ffffff"}),
+            "image": ("IMAGE", {"tooltip": "Input image batch onto which the text will be composited."}),
+            "text": ("STRING", {"default": "NukeMax", "multiline": True, "tooltip": "Text string to render onto each frame (supports multiple lines)."}),
+            "size": ("INT", {"default": 48, "min": 4, "max": 1024, "tooltip": "Font size in pixels. Raising it draws larger text; lowering it draws smaller text."}),
+            "x": ("FLOAT", {"default": 0.05, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Normalized horizontal anchor position (0=left, 1=right). Raising it moves the text right."}),
+            "y": ("FLOAT", {"default": 0.05, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Normalized vertical anchor position (0=top, 1=bottom). Raising it moves the text down."}),
+            "color": ("STRING", {"default": "#ffffff", "tooltip": "Hex text color (#RGB, #RRGGBB, or #RRGGBBAA)."}),
         }}
     def execute(self, image, text, size, x, y, color):
         require_image_bhwc(image)
@@ -492,12 +492,12 @@ class Grid:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "width": ("INT", {"default": 1024, "min": 8, "max": 16384}),
-            "height": ("INT", {"default": 1024, "min": 8, "max": 16384}),
-            "spacing": ("INT", {"default": 64, "min": 2, "max": 4096}),
-            "line_width": ("INT", {"default": 1, "min": 1, "max": 64}),
-            "line_color": ("STRING", {"default": "#808080"}),
-            "bg_color": ("STRING", {"default": "#000000"}),
+            "width": ("INT", {"default": 1024, "min": 8, "max": 16384, "tooltip": "Output grid image width in pixels. Raising it creates a wider frame."}),
+            "height": ("INT", {"default": 1024, "min": 8, "max": 16384, "tooltip": "Output grid image height in pixels. Raising it creates a taller frame."}),
+            "spacing": ("INT", {"default": 64, "min": 2, "max": 4096, "tooltip": "Distance between grid lines in pixels. Raising it creates larger cells; lowering it makes a denser grid."}),
+            "line_width": ("INT", {"default": 1, "min": 1, "max": 64, "tooltip": "Thickness of each grid line in pixels. Raising it draws thicker lines."}),
+            "line_color": ("STRING", {"default": "#808080", "tooltip": "Hex color string (#RGB or #RRGGBB) for the grid lines."}),
+            "bg_color": ("STRING", {"default": "#000000", "tooltip": "Hex color string (#RGB or #RRGGBB) for the background between lines."}),
         }}
     def execute(self, width, height, spacing, line_width, line_color, bg_color):
         W, H = int(width), int(height)
@@ -524,10 +524,10 @@ class Vignette:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "amount": ("FLOAT", {"default": 0.5, "min": -1.0, "max": 1.0, "step": 0.01}),
-            "radius": ("FLOAT", {"default": 0.75, "min": 0.05, "max": 2.0, "step": 0.01}),
-            "softness": ("FLOAT", {"default": 0.5, "min": 0.01, "max": 2.0, "step": 0.01}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to apply a radial edge vignette to (alpha is preserved)."}),
+            "amount": ("FLOAT", {"default": 0.5, "min": -1.0, "max": 1.0, "step": 0.01, "tooltip": "Vignette strength; positive values darken corners toward black, negative values brighten corners toward 1.0, and 0 is a no-op."}),
+            "radius": ("FLOAT", {"default": 0.75, "min": 0.05, "max": 2.0, "step": 0.01, "tooltip": "Normalized radial distance from center where the vignette begins. Raising it pushes the vignette closer to the corners; lowering it closes in toward the center."}),
+            "softness": ("FLOAT", {"default": 0.5, "min": 0.01, "max": 2.0, "step": 0.01, "tooltip": "Width of the radial transition beyond radius. Raising it creates a more gradual falloff; lowering it makes the vignette edge sharper."}),
         }}
     def execute(self, image, amount, radius, softness):
         require_image_bhwc(image)
@@ -558,12 +558,18 @@ class ChannelMixer:
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
-        m = lambda d: ("FLOAT", {"default": d, "min": -2.0, "max": 2.0, "step": 0.01})
-        return {"required": {"image": ("IMAGE", {}),
-                "rr": m(1.0), "rg": m(0.0), "rb": m(0.0),
-                "gr": m(0.0), "gg": m(1.0), "gb": m(0.0),
-                "br": m(0.0), "bg": m(0.0), "bb": m(1.0),
-                "monochrome": ("BOOLEAN", {"default": False})}}
+        m = lambda d, tt: ("FLOAT", {"default": d, "min": -2.0, "max": 2.0, "step": 0.01, "tooltip": tt})
+        return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch whose RGB channels will be linearly mixed (alpha is preserved)."}),
+                "rr": m(1.0, "Contribution of input Red to output Red. Raising it increases red in the red channel; negative values invert/subtract."),
+                "rg": m(0.0, "Contribution of input Green to output Red. Raising it mixes green into the red channel."),
+                "rb": m(0.0, "Contribution of input Blue to output Red. Raising it mixes blue into the red channel."),
+                "gr": m(0.0, "Contribution of input Red to output Green. Raising it mixes red into the green channel."),
+                "gg": m(1.0, "Contribution of input Green to output Green. Raising it increases green in the green channel; negative values invert/subtract."),
+                "gb": m(0.0, "Contribution of input Blue to output Green. Raising it mixes blue into the green channel."),
+                "br": m(0.0, "Contribution of input Red to output Blue. Raising it mixes red into the blue channel."),
+                "bg": m(0.0, "Contribution of input Green to output Blue. Raising it mixes green into the blue channel."),
+                "bb": m(1.0, "Contribution of input Blue to output Blue. Raising it increases blue in the blue channel; negative values invert/subtract."),
+                "monochrome": ("BOOLEAN", {"default": False, "tooltip": "Copy the mixed Red output channel across R, G, and B to produce a greyscale/monochrome mix."})}}
     def execute(self, image, rr, rg, rb, gr, gg, gb, br, bg, bb, monochrome):
         require_image_bhwc(image)
         rgb, a = _split(image)
@@ -585,10 +591,10 @@ class HistEQ:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "mode": (["global", "clahe"], {}),
-            "clip_limit": ("FLOAT", {"default": 2.0, "min": 0.5, "max": 16.0, "step": 0.5}),
-            "mix": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
+            "image": ("IMAGE", {"tooltip": "Input image batch to histogram-equalize on luminance (alpha is preserved)."}),
+            "mode": (["global", "clahe"], {"tooltip": "Equalization method: global equalizes across the whole frame; clahe applies contrast-limited adaptive local equalization (requires OpenCV)."}),
+            "clip_limit": ("FLOAT", {"default": 2.0, "min": 0.5, "max": 16.0, "step": 0.5, "tooltip": "Contrast limit for CLAHE tiles. Raising it allows stronger local contrast boost (and noise); lowering it keeps equalization gentler."}),
+            "mix": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Blend between original RGB and equalized result. Raising it increases the contrast equalization effect; 0 bypasses."}),
         }}
     def execute(self, image, mode, clip_limit, mix):
         require_image_bhwc(image)

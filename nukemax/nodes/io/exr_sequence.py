@@ -253,13 +253,13 @@ class EXRSequenceLoad:
         return {"required": {
             "path": ("STRING", {"default": "", "tooltip":
                      "Any frame of the sequence, a ####/%04d pattern, or a single .exr"}),
-            "missing_frames": (("error", "black", "hold"), {"default": "error"}),
+            "missing_frames": (("error", "black", "hold"), {"default": "error", "tooltip": "Policy when a frame in the requested range is missing: error raises, black inserts a zero frame, hold repeats the previous good frame."}),
         }, "optional": {
             "start_frame": ("INT", {"default": -1, "min": -1, "max": 10_000_000,
                             "tooltip": "-1 = first detected frame"}),
             "end_frame": ("INT", {"default": -1, "min": -1, "max": 10_000_000,
                           "tooltip": "-1 = last detected frame"}),
-            "every_nth": ("INT", {"default": 1, "min": 1, "max": 1000}),
+            "every_nth": ("INT", {"default": 1, "min": 1, "max": 1000, "tooltip": "Frame step interval when loading a sequence. Raising it skips intermediate frames (e.g. 2 loads every second frame)."}),
             "use_oiio_reader": ("BOOLEAN", {"default": False,
                 "tooltip": "When off (default), legacy EXR-only loader. When on, OIIO reads TIFF/PNG/DPX/etc."}),
             "ocio_input_colorspace": ("STRING", {"default": "",
@@ -365,19 +365,19 @@ class EXRSequenceSave:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "image": ("IMAGE", {}),
-            "output_dir": ("STRING", {"default": "output/exr"}),
+            "image": ("IMAGE", {"tooltip": "Image batch to write as an EXR sequence."}),
+            "output_dir": ("STRING", {"default": "output/exr", "tooltip": "Output directory (relative to ComfyUI's output folder, or absolute path) where frames are saved."}),
             "filename": ("STRING", {"default": "render_%04d",
                          "tooltip": "%04d is replaced by the frame number"}),
-            "bit_depth": (BIT_DEPTHS, {"default": BIT_DEPTHS[0]}),
+            "bit_depth": (BIT_DEPTHS, {"default": BIT_DEPTHS[0], "tooltip": "Pixel precision for OpenEXR output: 16f half-float (smaller files) or 32f full float (maximum precision)."}),
             "compression": (tuple(COMPRESSIONS.keys()),
-                            {"default": next(iter(COMPRESSIONS))}),
+                            {"default": next(iter(COMPRESSIONS)), "tooltip": "OpenEXR compression codec (lossless ZIP/ZIPS/PIZ/RLE or lossy DWAA/DWAB/B44/PXR24)."}),
         }, "optional": {
-            "start_frame": ("INT", {"default": 1, "min": 0, "max": 10_000_000}),
+            "start_frame": ("INT", {"default": 1, "min": 0, "max": 10_000_000, "tooltip": "Starting frame number for the first frame in the batch. Raising it shifts all output frame numbers up."}),
             "use_oiio_writer": ("BOOLEAN", {"default": False,
                 "tooltip": "When off (default), legacy OpenEXR writer. When on, OIIO writes multi-format."}),
-            "oiio_bit_depth": (("16f", "32f", "16", "8"), {"default": "16f"}),
-            "oiio_compression": ("STRING", {"default": "zip"}),
+            "oiio_bit_depth": (("16f", "32f", "16", "8"), {"default": "16f", "tooltip": "Bit depth passed to OpenImageIO when use_oiio_writer is enabled (16f/32f float or 16/8 integer)."}),
+            "oiio_compression": ("STRING", {"default": "zip", "tooltip": "Compression name passed to OpenImageIO when use_oiio_writer is enabled (e.g. zip, zips, piz, dwaa)."}),
             "passes": ("NUKE_PASSES", {"tooltip": "Optional multi-pass bundle; used only with use_oiio_writer. "
                        "Each frame gets the image's own frame as its R G B A layer plus the passes: per-frame "
                        "passes ([frames, H, W, C]) by frame, a single-frame bundle on every frame."}),
@@ -521,10 +521,10 @@ class ProResSave:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "images": ("IMAGE", {}),
-            "output_dir": ("STRING", {"default": "output/mov"}),
-            "filename": ("STRING", {"default": "output"}),
-            "format": (tuple(cls.FORMATS), {"default": "MOV ProRes 4444"}),
+            "images": ("IMAGE", {"tooltip": "Image batch of frames to encode into the output movie or animation."}),
+            "output_dir": ("STRING", {"default": "output/mov", "tooltip": "Output directory (relative to ComfyUI's output folder, or absolute path) where the file is saved."}),
+            "filename": ("STRING", {"default": "output", "tooltip": "Output file name (the matching .mov, .mp4, .webp, or .gif extension is appended if omitted)."}),
+            "format": (tuple(cls.FORMATS), {"default": "MOV ProRes 4444", "tooltip": "Container and codec: Apple ProRes profiles (4444/4444 XQ keep alpha), H.264 MP4, Animated WebP, or Animated GIF."}),
             "fps": ("FLOAT", {"default": 24.0, "min": 1.0, "max": 120.0, "step": 0.001,
                     "tooltip": "23.976 / 29.97 / 59.94 are written as exact NTSC rates (24000/1001 ...)."}),
         }, "optional": {

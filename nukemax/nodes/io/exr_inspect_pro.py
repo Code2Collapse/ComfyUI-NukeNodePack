@@ -84,7 +84,7 @@ def summary(r: dict) -> str:
 def _file_inputs():
     files = RP.input_exr_files() or [""]
     return {"file": (files, {"tooltip": "An EXR in the input folder (Upload EXR on NukeMax Read EXR Pro)."}),
-            "mode": (list(FILE_MODES), {"default": FILE_MODES[0]})}
+            "mode": (list(FILE_MODES), {"default": FILE_MODES[0], "tooltip": "Choose between reading 'file' from ComfyUI's input folder or reading an explicit 'server_path'."})}
 
 
 class NukeMax_EXRMetadataReaderPro:
@@ -98,7 +98,7 @@ class NukeMax_EXRMetadataReaderPro:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": _file_inputs(), "optional": {"server_path": ("STRING", {"default": ""})}}
+        return {"required": _file_inputs(), "optional": {"server_path": ("STRING", {"default": "", "tooltip": "Explicit EXR file path on the server used when mode is 'server path'."})}}
 
     @classmethod
     def IS_CHANGED(cls, file="", mode=FILE_MODES[0], server_path=""):
@@ -128,12 +128,12 @@ class NukeMax_EXRPassReader:
     @classmethod
     def INPUT_TYPES(cls):
         req = {"file": RP.NukeMax_ReadEXRPro.INPUT_TYPES()["required"]["file"],
-               "mode": (list(RP.MODES), {"default": RP.MODES[0]})}
+               "mode": (list(RP.MODES), {"default": RP.MODES[0], "tooltip": "Read a single EXR from the input folder, its full sequence, or an explicit server_path."})}
         for k in range(1, 5):
             req[f"pass_{k}"] = ("STRING", {"default": "", "tooltip": f"A pass name for output pass_{k} (pass_names "
                                                                      "lists them); empty = that output is not read."})
-        return {"required": req, "optional": {"frame_range": ("STRING", {"default": ""}),
-                                              "server_path": ("STRING", {"default": ""})}}
+        return {"required": req, "optional": {"frame_range": ("STRING", {"default": "", "tooltip": "Frame range to load for sequences (e.g. 1001-1100); empty reads all frames."}),
+                                              "server_path": ("STRING", {"default": "", "tooltip": "Explicit file, frame, or sequence pattern on the server used when mode is 'server path'."})}}
 
     @classmethod
     def IS_CHANGED(cls, file="", mode=RP.MODES[0], frame_range="", server_path="", **kw):

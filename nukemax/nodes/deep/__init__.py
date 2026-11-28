@@ -69,8 +69,8 @@ class DeepMerge:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "a": ("DEEP_IMAGE", {}),
-                "b": ("DEEP_IMAGE", {}),
+                "a": ("DEEP_IMAGE", {"tooltip": "First deep image stream to merge."}),
+                "b": ("DEEP_IMAGE", {"tooltip": "Second deep image stream to merge (must match a's batch and spatial size)."}),
                 "max_samples": ("INT", {"default": 8, "min": 1, "max": 64,
                                         "tooltip": "Cap on samples kept per pixel after merge."}),
             },
@@ -122,9 +122,9 @@ class DeepHoldout:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "subject": ("DEEP_IMAGE", {}),
-                "holdout": ("DEEP_IMAGE", {}),
-                "alpha_threshold": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01}),
+                "subject": ("DEEP_IMAGE", {"tooltip": "Deep image stream whose deeper samples will be masked out behind the holdout."}),
+                "holdout": ("DEEP_IMAGE", {"tooltip": "Deep image stream whose front-most opaque sample defines the holdout depth."}),
+                "alpha_threshold": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Minimum holdout sample alpha required to trigger holdout. Raising it lets semi-transparent holdouts pass; lowering it blocks behind fainter samples."}),
             },
         }
 
@@ -160,7 +160,7 @@ class DeepFlatten:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"deep": ("DEEP_IMAGE", {})}}
+        return {"required": {"deep": ("DEEP_IMAGE", {"tooltip": "Deep image stream to flatten front-to-back into an IMAGE and depth MASK."})}}
 
     def execute(self, deep: DeepImage):
         img, depth = deep.to_image_depth()
@@ -184,13 +184,13 @@ class DeepRecolor:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "deep": ("DEEP_IMAGE", {}),
-                "z_threshold": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1e6, "step": 0.01}),
-                "tint_r": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01}),
-                "tint_g": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01}),
-                "tint_b": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01}),
-                "mode": (("deeper", "shallower"), {}),
-                "amount": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
+                "deep": ("DEEP_IMAGE", {"tooltip": "Deep image stream whose samples will be tinted based on depth."}),
+                "z_threshold": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1e6, "step": 0.01, "tooltip": "Depth cutoff deciding which samples are tinted. Raising it moves the cutoff farther away; lowering it brings it closer."}),
+                "tint_r": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Red channel multiplier applied to selected samples. Raising it warms the tint; lowering it removes red."}),
+                "tint_g": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Green channel multiplier applied to selected samples. Raising it shifts green; lowering it removes green."}),
+                "tint_b": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Blue channel multiplier applied to selected samples. Raising it cools the tint; lowering it removes blue."}),
+                "mode": (("deeper", "shallower"), {"tooltip": "Select whether to tint samples with depth greater than z_threshold (deeper) or less than z_threshold (shallower)."}),
+                "amount": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Blend factor for the tint on selected samples. Raising it strengthens the tint; 0 leaves samples unchanged."}),
             },
         }
 

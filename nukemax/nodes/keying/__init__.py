@@ -111,7 +111,7 @@ class Premult:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE", {}),
+                "image": ("IMAGE", {"tooltip": "Straight-alpha image batch to premultiply (RGB multiplied by alpha)."}),
             },
             "optional": {
                 "alpha": ("MASK", {"tooltip": "Matte to premultiply with (1 keeps, 0 zeroes). Not connected: the "
@@ -143,7 +143,7 @@ class Unpremult:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "image": ("IMAGE", {}),
+                "image": ("IMAGE", {"tooltip": "Premultiplied image batch to unpremultiply (RGB divided by alpha)."}),
             },
             "optional": {
                 "alpha": ("MASK", {"tooltip": "Matte to divide by; zero-alpha pixels are left unchanged. Not "

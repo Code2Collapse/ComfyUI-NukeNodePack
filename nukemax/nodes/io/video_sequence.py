@@ -34,12 +34,12 @@ class NukeMax_VideoSequenceLoad:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "file_path": ("STRING", {"default": "", "multiline": False}),
-                "frame_mode": (("all", "range"), {"default": "all"}),
+                "file_path": ("STRING", {"default": "", "multiline": False, "tooltip": "Filesystem path to the video file (MOV, MP4, MXF, etc.) to decode."}),
+                "frame_mode": (("all", "range"), {"default": "all", "tooltip": "Whether to load every frame in the video (all) or slice between first_frame and last_frame (range)."}),
             },
             "optional": {
-                "first_frame": ("INT", {"default": 0, "min": 0, "max": 999_999}),
-                "last_frame": ("INT", {"default": 0, "min": 0, "max": 999_999}),
+                "first_frame": ("INT", {"default": 0, "min": 0, "max": 999_999, "tooltip": "Inclusive 0-based start frame when frame_mode is 'range'. Raising it skips earlier frames."}),
+                "last_frame": ("INT", {"default": 0, "min": 0, "max": 999_999, "tooltip": "Inclusive 0-based end frame when frame_mode is 'range'. Raising it includes more frames."}),
                 "ocio_input_colorspace": ("STRING", {"default": "",
                     "tooltip": "File colorspace; empty = no OCIO conversion on load."}),
                 "ocio_output_colorspace": ("STRING", {"default": "",

@@ -261,23 +261,23 @@ class NukeMax_Handoff:
         return {
             "required": {
                 "manifest": man,
-                "name": ("STRING", {"default": "shot"}),
-                "output_dir": ("STRING", {"default": DEFAULT_DIR}),
-                "versioning": (list(VERSIONING), {"default": VERSIONING[0]}),
-                "overwrite": ("BOOLEAN", {"default": False}),
-                "nuke_script": ("BOOLEAN", {"default": True}),
+                "name": ("STRING", {"default": "shot", "tooltip": "Base name for the handoff folder, Nuke script, and OTIO timeline files."}),
+                "output_dir": ("STRING", {"default": DEFAULT_DIR, "tooltip": "Destination directory (relative to ComfyUI's output folder, or absolute path) where the handoff package is written."}),
+                "versioning": (list(VERSIONING), {"default": VERSIONING[0], "tooltip": "Create a new versioned folder (name_handoff_v###) or write plain names directly in output_dir."}),
+                "overwrite": ("BOOLEAN", {"default": False, "tooltip": "Allow replacing existing files when versioning is off; otherwise existing files are refused."}),
+                "nuke_script": ("BOOLEAN", {"default": True, "tooltip": "Write a <name>.nk Nuke script containing Root settings and Read nodes for each output."}),
                 "otio_timeline": ("BOOLEAN", {"default": True, "tooltip": "OpenTimelineIO JSON; DaVinci Resolve "
                                                                          "imports it (File > Import > Timeline)."}),
-                "contact_sheet": ("BOOLEAN", {"default": True}),
-                "copy_ocio_config": ("BOOLEAN", {"default": True}),
+                "contact_sheet": ("BOOLEAN", {"default": True, "tooltip": "Render contact_sheet.png with first, middle, and last frames read back from disk."}),
+                "copy_ocio_config": ("BOOLEAN", {"default": True, "tooltip": "Copy the active file-based OCIO config and its relative LUT search folders into the handoff package."}),
             },
             "optional": {
                 "manifest_2": man, "manifest_3": man, "manifest_4": man,
                 "ocio_config": ("NUKEMAX_OCIO_CONFIG", {"tooltip": "From NukeMax OCIO Config Manager; else the "
                                                                    "outputs' own config, else $OCIO / built-in."}),
-                "project": ("STRING", {"default": ""}), "sequence": ("STRING", {"default": ""}),
-                "shot": ("STRING", {"default": ""}), "artist": ("STRING", {"default": ""}),
-                "notes": ("STRING", {"default": "", "multiline": True}),
+                "project": ("STRING", {"default": "", "tooltip": "Optional project name recorded in handoff.json shot metadata."}), "sequence": ("STRING", {"default": "", "tooltip": "Optional sequence identifier recorded in handoff.json shot metadata."}),
+                "shot": ("STRING", {"default": "", "tooltip": "Optional shot identifier recorded in handoff.json shot metadata."}), "artist": ("STRING", {"default": "", "tooltip": "Optional artist name recorded in handoff.json shot metadata."}),
+                "notes": ("STRING", {"default": "", "multiline": True, "tooltip": "Optional production notes recorded in handoff.json shot metadata."}),
             },
         }
 
