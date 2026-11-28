@@ -84,27 +84,22 @@ class NukeMax_ReadMultiPass:
         print_pass_list=True,
     ):
         if not file_path:
-            logger.warning("[NukeMax_ReadMultiPass] No file path specified")
-            empty = torch.zeros((1, 512, 512, 3))
-            return (NukePasses.empty(), empty, "No file loaded")
+            # fail loudly (dossier P0): a silent black 512x512 frame flowed on into renders unnoticed
+            raise ValueError("Read Multi-Pass: no file path. Enter the path of a multi-layer EXR (or a sequence).")
 
         actual_path = resolve_sequence_path(
             file_path, frame, load_as_sequence=load_as_sequence
         )
 
         if not os.path.exists(actual_path):
-            logger.warning("[NukeMax_ReadMultiPass] File not found: %s", actual_path)
-            empty = torch.zeros((1, 512, 512, 3))
-            return (NukePasses.empty(actual_path), empty, f"File not found: {actual_path}")
+            raise FileNotFoundError(f"Read Multi-Pass: file not found: {actual_path}. Check the path and the frame number.")
 
         logger.info("[NukeMax_ReadMultiPass] Loading: %s", actual_path)
 
         try:
             passes_np, channel_names = read_all_passes(actual_path)
         except Exception as exc:
-            logger.error("[NukeMax_ReadMultiPass] Error: %s", exc)
-            empty = torch.zeros((1, 512, 512, 3))
-            return (NukePasses.empty(actual_path), empty, f"Load error: {exc}")
+            raise RuntimeError(f"Read Multi-Pass: could not read {actual_path}: {exc}") from exc
 
         passes = passes_to_torch(passes_np)
         bundle = NukePasses(
