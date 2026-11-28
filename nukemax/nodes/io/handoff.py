@@ -251,6 +251,11 @@ class NukeMax_Handoff:
     OUTPUT_NODE = True
     RETURN_TYPES = ("STRING", "STRING", "STRING")
     RETURN_NAMES = ("handoff", "package_dir", "nuke_script")
+    OUTPUT_TOOLTIPS = (
+        "Full handoff.json document describing verified outputs, frame ranges, and OCIO config; connect to inspection or pipeline tools.",
+        "Directory path of the created handoff package; connect to display or logging nodes.",
+        "Path to the generated Nuke .nk script (empty if nuke_script is off); open in Nuke or pass to logging.",
+    )
     DESCRIPTION = ("Hands rendered outputs to Nuke and Resolve: re-checks every written file against its manifest, "
                    "then writes a versioned package - handoff.json (frame range, channels, colour interpretation, "
                    "OCIO), a Nuke script, an OpenTimelineIO timeline, a contact sheet and the OCIO config.")

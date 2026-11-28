@@ -92,6 +92,15 @@ class NukeMax_EXRMetadataReaderPro:
     FUNCTION = "execute"
     RETURN_TYPES = ("STRING", "INT", "INT", "INT", "STRING", "STRING", "STRING")
     RETURN_NAMES = ("metadata", "width", "height", "part_count", "channels", "compression", "timecode")
+    OUTPUT_TOOLTIPS = (
+        "Full JSON report of header attributes, parts, windows, and layers; connect to Write EXR Pro or Viewer Pro.",
+        "Image width in pixels from the EXR header; connect to Reformat or Constant nodes.",
+        "Image height in pixels from the EXR header; connect to Reformat or Constant nodes.",
+        "Number of EXR parts/subimages in the file; connect to diagnostic or display nodes.",
+        "Comma-separated list of all channel names across parts; connect to Shuffle or display nodes.",
+        "Compression codec recorded in the EXR header; connect to display or routing nodes.",
+        "SMPTE timecode string from the EXR header (empty if absent); connect to slate or display nodes.",
+    )
     OUTPUT_NODE = True
     DESCRIPTION = ("Reads an EXR's headers WITHOUT decoding pixels: size, display / data window, channels and their "
                    "types, compression, parts, bit depth, colour information, timecode - JSON, outputs and a summary.")
@@ -122,6 +131,16 @@ class NukeMax_EXRPassReader:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "C2C_EXR_PASSES", "STRING", "STRING", "IMAGE", "IMAGE", "IMAGE", "IMAGE")
     RETURN_NAMES = ("beauty", "passes", "pass_names", "metadata", "pass_1", "pass_2", "pass_3", "pass_4")
+    OUTPUT_TOOLTIPS = (
+        "Scene-linear beauty RGB image; connect to Color, Merge, Viewer Pro, or Write nodes.",
+        "Lazy multi-layer pass bundle; connect to Shuffle Pass, Viewer Pro, or Write EXR Pro.",
+        "Newline-separated list of available pass names in the EXR; connect to text display nodes.",
+        "JSON metadata report of headers, layers, and value range; connect to Viewer Pro or Write EXR Pro.",
+        "Decoded RGB image for pass_1 (1x1 black if blank); connect to comp, color, or Viewer nodes.",
+        "Decoded RGB image for pass_2 (1x1 black if blank); connect to comp, color, or Viewer nodes.",
+        "Decoded RGB image for pass_3 (1x1 black if blank); connect to comp, color, or Viewer nodes.",
+        "Decoded RGB image for pass_4 (1x1 black if blank); connect to comp, color, or Viewer nodes.",
+    )
     DESCRIPTION = ("Loads a multipart / multilayer EXR (or its sequence): the beauty, every pass as one bundle (Shuffle "
                    "Pass takes any of them), the pass names, and up to four named passes as their own outputs.")
 

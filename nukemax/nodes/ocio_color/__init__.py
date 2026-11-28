@@ -510,6 +510,10 @@ class ColorMatrix:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "STRING")
     RETURN_NAMES = ("image", "info")
+    OUTPUT_TOOLTIPS = (
+        "Linear image transformed by the 3x3 or 4x4 color matrix; connect to Grade, Merge, or OCIO nodes.",
+        "JSON summary of preset, applied matrix, offset, and output value range; connect to text inspection nodes.",
+    )
 
     PRESETS = {
         "Custom": None,
@@ -699,6 +703,10 @@ class OCIOCDLTransform:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "STRING")
     RETURN_NAMES = ("image", "info")
+    OUTPUT_TOOLTIPS = (
+        "CDL-graded image with alpha preserved; connect to OCIO Display, LUT Apply, or Write nodes.",
+        "JSON summary of slope, offset, power, saturation, direction, and output range; connect to text inspection nodes.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -774,6 +782,10 @@ class OCIOFileTransform:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "STRING")
     RETURN_NAMES = ("image", "info")
+    OUTPUT_TOOLTIPS = (
+        "Image transformed through the LUT/CDL/CLF file with alpha preserved; connect to Color, Viewer, or Write nodes.",
+        "JSON summary of file path, interpolation, direction, and input/output ranges; connect to text inspection nodes.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -841,6 +853,10 @@ class OCIOLookTransform:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "STRING")
     RETURN_NAMES = ("image", "info")
+    OUTPUT_TOOLTIPS = (
+        "Image transformed through the OCIO look and color spaces with alpha preserved; connect to OCIO Display, Viewer, or Write nodes.",
+        "JSON summary of config, color spaces, look, direction, and output range; connect to text inspection nodes.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):

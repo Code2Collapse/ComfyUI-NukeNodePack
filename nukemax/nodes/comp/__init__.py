@@ -70,6 +70,7 @@ class Reformat:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Reformatted image at the target resolution and aspect; connect to Merge, Color, or output nodes.",)
 
 
     @classmethod
@@ -176,6 +177,7 @@ class Crop:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Cropped (or black-masked canvas) image; connect to Transform, Merge, or output nodes.",)
 
 
     @classmethod
@@ -243,6 +245,7 @@ class ColorCorrect:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Color-corrected linear image with alpha preserved; connect to Grade, Merge, or Viewer nodes.",)
 
 
     @classmethod
@@ -284,6 +287,7 @@ class Clamp:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Image with pixel values clamped to [minimum, maximum]; connect to display, matte, or output nodes.",)
 
 
     @classmethod
@@ -313,6 +317,7 @@ class Saturation:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Image with adjusted RGB saturation and alpha preserved; connect to Grade, Merge, or output nodes.",)
 
 
     @classmethod
@@ -344,6 +349,7 @@ class Glow:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Image with additive highlight bloom applied and alpha preserved; connect to Merge, ToneMap, or Viewer nodes.",)
 
 
     @classmethod
@@ -380,6 +386,7 @@ class ErodeDilate:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Morphologically eroded or dilated image; connect to Blur, Merge, or Shuffle nodes.",)
 
 
     @classmethod

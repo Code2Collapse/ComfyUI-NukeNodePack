@@ -16,6 +16,7 @@ class NukeMax_Levels:
     CATEGORY = "NukeMax/Color"
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
+    OUTPUT_TOOLTIPS = ("Levels-graded image with alpha preserved; connect to downstream color, merge, or output nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):

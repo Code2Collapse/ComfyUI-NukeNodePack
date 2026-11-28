@@ -24,6 +24,7 @@ class DeepFromImage:
     FUNCTION = "execute"
     RETURN_TYPES = ("DEEP_IMAGE",)
     RETURN_NAMES = ("deep",)
+    OUTPUT_TOOLTIPS = ("Single-sample-per-pixel deep image built from the image and depth; connect to Deep Merge, Deep Holdout, Deep Recolor, or Deep Flatten.",)
 
 
     @classmethod
@@ -59,6 +60,7 @@ class DeepMerge:
     FUNCTION = "execute"
     RETURN_TYPES = ("DEEP_IMAGE",)
     RETURN_NAMES = ("deep",)
+    OUTPUT_TOOLTIPS = ("Combined deep image with samples sorted front-to-back; connect to Deep Holdout, Deep Recolor, or Deep Flatten.",)
 
 
     @classmethod
@@ -112,6 +114,7 @@ class DeepHoldout:
     FUNCTION = "execute"
     RETURN_TYPES = ("DEEP_IMAGE",)
     RETURN_NAMES = ("deep",)
+    OUTPUT_TOOLTIPS = ("Deep image with subject samples behind the opaque holdout zeroed out; connect to Deep Merge, Deep Recolor, or Deep Flatten.",)
 
 
     @classmethod
@@ -152,6 +155,10 @@ class DeepFlatten:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK")
     RETURN_NAMES = ("image", "depth")
+    OUTPUT_TOOLTIPS = (
+        "Front-to-back composited RGBA image; connect to Merge, Viewer, or output nodes.",
+        "Flattened front-most depth mask; connect to ZDefocus, Depth-of-Field, or mask inputs.",
+    )
 
 
     @classmethod
@@ -174,6 +181,7 @@ class DeepRecolor:
     FUNCTION = "execute"
     RETURN_TYPES = ("DEEP_IMAGE",)
     RETURN_NAMES = ("deep",)
+    OUTPUT_TOOLTIPS = ("Deep image with depth-selected samples tinted; connect to Deep Merge or Deep Flatten.",)
 
 
     @classmethod

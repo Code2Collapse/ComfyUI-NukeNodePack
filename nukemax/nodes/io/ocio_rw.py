@@ -70,6 +70,17 @@ class NukeMax_OCIORead:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK", "C2C_EXR_PASSES", "AUDIO", "VIDEO", "STRING", "STRING", "INT", "FLOAT")
     RETURN_NAMES = ("image", "alpha", "passes", "audio", "video", "metadata", "frame_numbers", "frame_count", "fps")
+    OUTPUT_TOOLTIPS = (
+        "Image batch converted into the OCIO working space; connect to linear comp, Color, or Viewer Pro nodes.",
+        "Untouched alpha channel as a mask; connect to Premult, Merge, or OCIO Write.",
+        "Lazy EXR pass bundle kept as stored on disk; connect to Shuffle Pass or Write EXR Pro.",
+        "Audio stream from video sources; connect to OCIO Write or Viewer Pro.",
+        "Native VIDEO in its source space with audio and alpha; connect to ComfyUI video nodes or OCIO Write.",
+        "JSON metadata including detected source space, working space, and OCIO config; connect to Viewer Pro or Write.",
+        "Compact frame-number range string (e.g. 1001-1100); connect to Write or Viewer Pro frame_numbers.",
+        "Number of loaded frames in the batch; connect to frame-count or schedule nodes.",
+        "Frame rate in frames per second; connect to Write or Viewer Pro fps.",
+    )
     DESCRIPTION = ("Reads stills, sequences and video into the OCIO working space: the source space from you, the "
                    "file's header or the config's file rules (said which), converted to scene_linear or your working "
                    "space; alpha kept; a native VIDEO of the source clip with its sound.")
@@ -135,6 +146,13 @@ class NukeMax_OCIOWrite:
     OUTPUT_NODE = True
     RETURN_TYPES = W.NukeMax_Write.RETURN_TYPES
     RETURN_NAMES = W.NukeMax_Write.RETURN_NAMES
+    OUTPUT_TOOLTIPS = (
+        "JSON manifest with OCIO color spaces, written files, and SHA-256 hashes; connect to NukeMax Handoff.",
+        "Newline-separated list of verified written file paths; connect to display or logging nodes.",
+        "Number of frames written; connect to summary or reporting nodes.",
+        "Writer backend and codec string; connect to logging nodes.",
+        "JSON quality report counting clipped values, NaNs, and writer notes; connect to inspection nodes.",
+    )
     DESCRIPTION = ("Writes IMAGE or a native VIDEO through OCIO: from the working space (or your input space) to the "
                    "output space you type or the config's file rule for the format, then NukeMax Write; the OCIO facts "
                    "go into the manifest sidecar.")

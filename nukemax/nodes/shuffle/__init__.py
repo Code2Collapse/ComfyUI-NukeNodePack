@@ -50,6 +50,10 @@ class ShuffleImage:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK")
     RETURN_NAMES = ("image", "alpha")
+    OUTPUT_TOOLTIPS = (
+        "Channel-remapped RGB or RGBA image; connect to Merge, Color, or output nodes.",
+        "Extracted output alpha plane as a mask; connect to Premult, Merge mask, or matte nodes.",
+    )
 
 
     @classmethod
@@ -92,6 +96,7 @@ class ShuffleLatent:
     FUNCTION = "execute"
     RETURN_TYPES = ("LATENT",)
     RETURN_NAMES = ("latent",)
+    OUTPUT_TOOLTIPS = ("Latent dict with channels remapped by index while preserving noise mask and metadata; connect to samplers or VAE Decode.",)
 
 
     @classmethod

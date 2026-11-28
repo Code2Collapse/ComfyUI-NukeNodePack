@@ -47,6 +47,7 @@ class ColorLookup:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Curve-remapped linear image with alpha and extra channels preserved; connect to Merge, Color, or output nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -117,6 +118,7 @@ class SoftClip:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Image with highlights/shadows softly rolled off toward ceiling/floor; connect to Merge, ToneMap, or Write nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -188,6 +190,7 @@ class HueCorrect:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Hue-adjusted linear image with alpha and extra channels preserved; connect to Grade, Merge, or output nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):

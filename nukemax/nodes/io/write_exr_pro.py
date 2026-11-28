@@ -142,6 +142,13 @@ class NukeMax_WriteEXRPro:
     OUTPUT_NODE = True
     RETURN_TYPES = ("STRING", "STRING", "INT", "STRING", "STRING")
     RETURN_NAMES = ("manifest", "written_paths", "frame_count", "backend", "metadata_report")
+    OUTPUT_TOOLTIPS = (
+        "JSON manifest listing written EXR files, SHA-256 hashes, channels, and color metadata; connect to NukeMax Handoff.",
+        "Newline-separated list of verified written EXR paths; connect to display or logging nodes.",
+        "Number of EXR frames written; connect to summary or reporting nodes.",
+        "OpenImageIO/OpenEXR backend version string; connect to logging nodes.",
+        "JSON report of embedded/skipped header attributes, half-float overflows, and NaN counts; connect to inspection nodes.",
+    )
     DESCRIPTION = ("Writes EXR frames safely: half / float (data passes stay float), any compression, single part or "
                    "multipart with passes, OCIO colour conversion, a new version folder by default and overwrite only "
                    "when asked, atomic writes, a manifest with SHA-256 - and it lists exactly the files it wrote.")

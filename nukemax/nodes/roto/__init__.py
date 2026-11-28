@@ -424,6 +424,7 @@ class RotoKeyframeInterp:
     FUNCTION = "execute"
     RETURN_TYPES = ("ROTO_SHAPE",)
     RETURN_NAMES = ("roto",)
+    OUTPUT_TOOLTIPS = ("Dense per-frame interpolated roto shape; connect to Roto Shape Renderer, Roto Shape Stack, or Roto Shape To Diffusion Guidance.",)
 
 
     @classmethod

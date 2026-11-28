@@ -21,6 +21,12 @@ class NukeMax_VideoSequenceLoad:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "INT", "INT", "INT")
     RETURN_NAMES = ("image", "frame_count", "first_frame", "last_frame")
+    OUTPUT_TOOLTIPS = (
+        "Decoded video frames as an RGB float32 image batch; connect to comp, color, tracking, or Viewer nodes.",
+        "Total number of frames returned in the batch; connect to frame-count or schedule nodes.",
+        "Zero-based index of the first loaded frame; connect to metadata or range nodes.",
+        "Zero-based index of the last loaded frame; connect to metadata or range nodes.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, file_path="", **kwargs):

@@ -46,6 +46,7 @@ class MotionBlur:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Motion-blurred linear image preserving all channels; connect to Merge, Color, or output nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -137,6 +138,7 @@ class Matrix:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Convolved linear image preserving extra channels; connect to Color, Merge, or output nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -196,6 +198,7 @@ class FrameHold:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Frozen frame repeated to the requested batch length; connect to Merge, Difference, or Clean Plate Merge.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):

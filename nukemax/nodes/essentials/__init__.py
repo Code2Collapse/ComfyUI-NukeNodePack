@@ -138,6 +138,7 @@ class Grade:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Graded linear-float image with alpha preserved; connect to Merge, ToneMap, Viewer, or Write nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -204,6 +205,7 @@ class Multiply:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Gain-scaled linear image with alpha preserved; connect to Merge, Grade, or Viewer nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -232,6 +234,7 @@ class Gamma:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Gamma-adjusted image with alpha preserved; connect to Grade, Merge, or Viewer nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -257,6 +260,7 @@ class Invert:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Image with inverted RGB channels (1 - RGB) and alpha preserved; connect to Merge, Shuffle, or output nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -279,6 +283,7 @@ class Exposure:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Exposure-adjusted linear image with alpha preserved; connect to Merge, ToneMap, or Viewer nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -385,6 +390,7 @@ class Merge:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Composited linear image in B's resolution combining A and B; connect to downstream Merge, Color, Viewer, or Write nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -435,6 +441,7 @@ class Dissolve:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Linearly blended image between A and B in A's format; connect to Merge, Color, or Viewer nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -459,6 +466,7 @@ class Keymix:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Image mixing A and B through the matte in A's format; connect to Merge, Color, or Viewer nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -484,6 +492,7 @@ class Transform:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("2D affine-transformed image preserving all channels; connect to Merge, Crop, or Viewer nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -577,6 +586,7 @@ class Mirror:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Horizontally and/or vertically mirrored image; connect to Merge, Transform, or output nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -631,6 +641,7 @@ class Sharpen:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Sharpened image with alpha preserved; connect to Merge, Color, or Viewer nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -667,6 +678,7 @@ class Median:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Median-denoised image with alpha preserved; connect to Keyer, Merge, or Color nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -706,6 +718,7 @@ class Constant:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Generated solid-color RGB image batch; connect to Merge, Keymix, or Transform nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -734,6 +747,7 @@ class CheckerBoard:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Generated checkerboard test pattern image; connect to Transform, STMap Apply, or Merge.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -763,6 +777,7 @@ class ColorBars:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Generated color-bars calibration image; connect to OCIO, LUT Apply, or Viewer nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -793,6 +808,7 @@ class Ramp:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Generated gradient ramp image; connect to Keymix, Merge, or color-calibration nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):

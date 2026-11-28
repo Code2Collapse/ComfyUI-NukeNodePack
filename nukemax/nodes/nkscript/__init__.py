@@ -68,6 +68,10 @@ class NkScriptParse:
     FUNCTION = "execute"
     RETURN_TYPES = ("STRING", "INT")
     RETURN_NAMES = ("json", "node_count")
+    OUTPUT_TOOLTIPS = (
+        "JSON subgraph describing parsed Nuke nodes and links; connect to NkScript Serialize or inspection nodes.",
+        "Number of nodes parsed from the .nk text; connect to diagnostic or display nodes.",
+    )
 
 
     @classmethod
@@ -99,6 +103,7 @@ class NkScriptSerialize:
     FUNCTION = "execute"
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("text",)
+    OUTPUT_TOOLTIPS = ("Serialized Nuke .nk script text; copy into Nuke or save to a .nk file.",)
 
 
     @classmethod

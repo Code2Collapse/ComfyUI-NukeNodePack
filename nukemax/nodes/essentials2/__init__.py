@@ -108,6 +108,7 @@ class Add:
     DESCRIPTION = "Add a constant to RGB (per-channel optional). Lift."
     CATEGORY = "NukeMax/Color"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Image with per-channel additive offset applied and alpha preserved; connect to Grade, Merge, or Viewer nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -130,6 +131,7 @@ class HueShift:
     DESCRIPTION = "Rotate hue (degrees) and scale saturation/value (HSV)."
     CATEGORY = "NukeMax/Color"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Hue/saturation/value shifted image with alpha preserved; connect to Merge, Grade, or Viewer nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -155,6 +157,7 @@ class Log2Lin:
                    "linear. Not clamped.")
     CATEGORY = "NukeMax/Color"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Image converted between Kodak Cineon log and scene-linear with alpha preserved; connect to Grade, Merge, or Write nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -184,6 +187,7 @@ class Posterize:
     DESCRIPTION = "Quantise each channel to N levels (banding / cel-shade)."
     CATEGORY = "NukeMax/Color"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Quantized image with alpha preserved; connect to Merge, Filter, or Viewer nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -201,6 +205,7 @@ class ClipTest:
     DESCRIPTION = "Diagnostic: tint pixels below 'low' blue and above 'high' red (zebra over/under check)."
     CATEGORY = "NukeMax/Color"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Diagnostic image flagging under-low pixels in blue and over-high pixels in red; connect to Viewer.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -225,6 +230,10 @@ class Keyer:
     DESCRIPTION = "Luminance/channel keyer: build a matte from a value range with soft edges. Outputs the matte as RGB + alpha."
     CATEGORY = "NukeMax/Keying"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK"); RETURN_NAMES = ("image", "matte")
+    OUTPUT_TOOLTIPS = (
+        "Keyed matte replicated across RGB for previewing; connect to Viewer or Merge.",
+        "Pulled alpha matte in [0,1]; connect to Premult, Keymix, or Merge mask.",
+    )
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -251,6 +260,10 @@ class Difference:
     DESCRIPTION = "Difference keyer: matte = where image differs from a clean plate (|img-plate|), with gain + threshold."
     CATEGORY = "NukeMax/Keying"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK"); RETURN_NAMES = ("image", "matte")
+    OUTPUT_TOOLTIPS = (
+        "Difference matte replicated across RGB for previewing; connect to Viewer or Merge.",
+        "Difference alpha matte in [0,1]; connect to Premult, Keymix, or Merge mask.",
+    )
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -275,6 +288,7 @@ class Despill:
     DESCRIPTION = "Suppress green/blue screen spill: clamp the screen channel toward the average of the other two."
     CATEGORY = "NukeMax/Keying"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Spill-suppressed image with alpha preserved; connect to Premult, Merge, or Color nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -302,6 +316,7 @@ class Defocus:
     DESCRIPTION = "Disc-bokeh defocus blur (circular kernel) — softer, rounder out-of-focus than gaussian."
     CATEGORY = "NukeMax/Filter"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Disc-bokeh defocused image with alpha preserved; connect to Merge, Color, or Viewer nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -352,6 +367,7 @@ class Soften:
     DESCRIPTION = "Gentle gaussian soften (mix of blurred + original)."
     CATEGORY = "NukeMax/Filter"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Softened image blending original and blurred RGB with alpha preserved; connect to Merge or Viewer nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -371,6 +387,7 @@ class CornerPin:
     DESCRIPTION = "4-corner perspective pin: map the image corners to (x,y) destinations (normalised 0..1). Needs OpenCV."
     CATEGORY = "NukeMax/Transform"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Perspective-warped image mapped to the four destination corners; connect to Merge or Keymix.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -409,6 +426,7 @@ class Tile:
     DESCRIPTION = "Tile / repeat the image in a grid (columns x rows)."
     CATEGORY = "NukeMax/Transform"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Tiled grid image repeating the input columns x rows; connect to Reformat, Merge, or Viewer nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -426,6 +444,7 @@ class Switch:
     DESCRIPTION = "Pass through input A or B selected by 'which' (0 = A, 1 = B)."
     CATEGORY = "NukeMax/Merge"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Selected image batch (A or B); connect to any downstream comp, color, or output node.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -441,6 +460,7 @@ class Noise:
     DESCRIPTION = "Generate uniform/fractal noise (greyscale or RGB), seeded."
     CATEGORY = "NukeMax/Generate"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Generated random noise image; connect to Merge, Grain Match, or displacement nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -465,6 +485,7 @@ class Radial:
     DESCRIPTION = "Generate a radial gradient (centre -> edge) — soft vignette / falloff source."
     CATEGORY = "NukeMax/Generate"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Generated radial falloff image; connect to Merge (multiply), Keymix, or Shuffle.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -489,6 +510,10 @@ class Rectangle:
     DESCRIPTION = "Generate a filled rectangle on black (normalised x,y,w,h) — a quick garbage-matte / mask source."
     CATEGORY = "NukeMax/Generate"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK"); RETURN_NAMES = ("image", "mask")
+    OUTPUT_TOOLTIPS = (
+        "White rectangle on black as an RGB image; connect to Merge or Viewer.",
+        "White rectangle on black as a mask; connect to Premult, Keymix, or Merge mask.",
+    )
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod

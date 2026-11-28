@@ -235,6 +235,13 @@ class EXRSequenceLoad:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "INT", "INT", "INT", "STRING")
     RETURN_NAMES = ("image", "frame_count", "width", "height", "info_json")
+    OUTPUT_TOOLTIPS = (
+        "Loaded EXR image or sequence batch in float32; connect to Color, Merge, Viewer, or Save nodes.",
+        "Number of frames loaded in the batch; connect to frame-count or schedule nodes.",
+        "Frame width in pixels; connect to Reformat, Constant, or other sizing nodes.",
+        "Frame height in pixels; connect to Reformat, Constant, or other sizing nodes.",
+        "JSON summary of backend, resolved path, frame span, dimensions, and channel count; connect to text inspection nodes.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, path="", **kwargs):
@@ -356,6 +363,11 @@ class EXRSequenceSave:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "STRING", "STRING")
     RETURN_NAMES = ("image", "last_path", "info_json")
+    OUTPUT_TOOLTIPS = (
+        "Written image batch (after any OCIO conversion) passed through; connect to downstream preview or comp nodes.",
+        "Filesystem path of the last EXR frame written; connect to EXR Metadata Reader or display nodes.",
+        "JSON report of written frame count, last path, and any pass-broadcast notes; connect to text inspection nodes.",
+    )
     OUTPUT_NODE = True
 
     @classmethod
@@ -508,6 +520,10 @@ class ProResSave:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "STRING")
     RETURN_NAMES = ("images", "saved_path")
+    OUTPUT_TOOLTIPS = (
+        "Encoded image batch (after any OCIO conversion) passed through; connect to preview or downstream nodes.",
+        "Filesystem path of the saved MOV, MP4, WebP, or GIF file; connect to display or logging nodes.",
+    )
     OUTPUT_NODE = True
 
     FORMATS = ["MOV ProRes 4444", "MOV ProRes 4444 XQ",

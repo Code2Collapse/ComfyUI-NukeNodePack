@@ -210,6 +210,13 @@ class NukeMax_ReadEXRPro:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK", "C2C_EXR_PASSES", "STRING", "INT")
     RETURN_NAMES = ("image", "alpha", "passes", "metadata", "frame_count")
+    OUTPUT_TOOLTIPS = (
+        "Scene-linear float32 RGB image for the selected layer; connect to Color, Merge, Viewer Pro, or Write EXR Pro.",
+        "Alpha channel as a mask (ones if the EXR has no alpha); connect to Premult, Merge, Viewer Pro, or Write EXR Pro.",
+        "Lazy multi-layer EXR pass bundle; connect to Shuffle Pass, Viewer Pro, or Write EXR Pro.",
+        "JSON report of EXR size, headers, layers, and value range; connect to Viewer Pro or Write EXR Pro.",
+        "Number of frames loaded in the batch; connect to frame-count or schedule nodes.",
+    )
     OUTPUT_NODE = True
     DESCRIPTION = ("Reads an EXR - a file you upload or pick from the input folder, a whole sequence from one of its "
                    "frames, or a server path - as scene-linear float (never clamped), its alpha, every layer for "

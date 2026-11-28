@@ -39,6 +39,7 @@ class NukeMax_Viewer:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Image with the viewer channel, gain, gamma, and mask overlay applied; pass to downstream nodes or inspect directly.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):

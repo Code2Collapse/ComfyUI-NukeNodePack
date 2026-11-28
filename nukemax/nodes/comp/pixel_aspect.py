@@ -61,6 +61,10 @@ class PARDesqueeze:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "STRING")
     RETURN_NAMES = ("image", "par_info")
+    OUTPUT_TOOLTIPS = (
+        "Desqueezed square-pixel image; connect to AI, comp, or PAR Resqueeze.",
+        "JSON metadata storing original dimensions and PAR; connect to PAR Resqueeze's par_info input.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -112,6 +116,10 @@ class PARResqueeze:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "STRING")
     RETURN_NAMES = ("image", "info")
+    OUTPUT_TOOLTIPS = (
+        "Image restored to the original anamorphic plate dimensions; connect to Merge, Write, or Viewer nodes.",
+        "JSON summary of restored width, height, and pixel aspect ratio; connect to text inspection nodes.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):

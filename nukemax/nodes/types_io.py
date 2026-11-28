@@ -36,6 +36,7 @@ def _make_serialize(type_name: str):
         FUNCTION = "execute"
         RETURN_TYPES = ("STRING",)
         RETURN_NAMES = ("payload",)
+        OUTPUT_TOOLTIPS = (f"JSON string encoding the {pretty}; store in the workflow or connect to Deserialize {pretty}.",)
         # Sink node — same convention as SaveImage/SaveLatent. Marking
         # Serialize as an output node is what allows it to terminate a
         # workflow chain (otherwise its STRING payload has nowhere to go
@@ -71,6 +72,7 @@ def _make_deserialize(type_name: str):
         FUNCTION = "execute"
         RETURN_TYPES = (type_name,)
         RETURN_NAMES = ("obj",)
+        OUTPUT_TOOLTIPS = (f"Rebuilt {pretty} object ready to connect to downstream {pretty} nodes.",)
 
         @classmethod
         def INPUT_TYPES(cls):

@@ -285,6 +285,7 @@ class MochaImportCornerPin:
     FUNCTION = "execute"
     RETURN_TYPES = ("MOCHA_TRACK",)
     RETURN_NAMES = ("track",)
+    OUTPUT_TOOLTIPS = ("Per-frame corner-pin track; connect to Mocha Apply Tracking or Mocha Invert Track.",)
 
 
     @classmethod
@@ -321,6 +322,7 @@ class MochaImportCornerPinPaste:
     FUNCTION = "execute"
     RETURN_TYPES = ("MOCHA_TRACK",)
     RETURN_NAMES = ("track",)
+    OUTPUT_TOOLTIPS = ("Per-frame corner-pin track; connect to Mocha Apply Tracking or Mocha Invert Track.",)
 
 
     @classmethod
@@ -369,6 +371,7 @@ class MochaImportTransform:
     FUNCTION = "execute"
     RETURN_TYPES = ("MOCHA_TRACK",)
     RETURN_NAMES = ("track",)
+    OUTPUT_TOOLTIPS = ("Per-frame affine transform track; connect to Mocha Apply Tracking or Mocha Invert Track.",)
 
 
     @classmethod
@@ -402,6 +405,7 @@ class MochaImportTransformPaste:
     FUNCTION = "execute"
     RETURN_TYPES = ("MOCHA_TRACK",)
     RETURN_NAMES = ("track",)
+    OUTPUT_TOOLTIPS = ("Per-frame affine transform track; connect to Mocha Apply Tracking or Mocha Invert Track.",)
 
 
     @classmethod
@@ -444,6 +448,10 @@ class MochaApplyTracking:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK")
     RETURN_NAMES = ("image", "mask")
+    OUTPUT_TOOLTIPS = (
+        "Source image warped to follow the track; connect to Merge or Keymix over the plate.",
+        "Coverage mask where warped source pixels land; connect to Merge mask or Keymix.",
+    )
 
 
     @classmethod
@@ -524,6 +532,7 @@ class MochaImportShapesAsMask:
     FUNCTION = "execute"
     RETURN_TYPES = ("MASK",)
     RETURN_NAMES = ("mask",)
+    OUTPUT_TOOLTIPS = ("Rasterized per-frame mask combining all imported Mocha shapes; connect to Premult, Merge mask, or Keymix.",)
 
 
     @classmethod
@@ -559,6 +568,11 @@ class MochaImportShapesAsMaskPaste:
     FUNCTION = "execute"
     RETURN_TYPES = ("MASK", "INT", "INT")
     RETURN_NAMES = ("mask", "frame_count", "shape_count")
+    OUTPUT_TOOLTIPS = (
+        "Rasterized per-frame mask combining all imported Mocha shapes; connect to Premult, Merge mask, or Keymix.",
+        "Number of frames rasterized in the mask batch; connect to frame-count or schedule nodes.",
+        "Number of Mocha shapes parsed from the export; connect to display or diagnostic nodes.",
+    )
 
 
     @classmethod
@@ -630,6 +644,7 @@ class MochaInvertTrack:
     FUNCTION = "execute"
     RETURN_TYPES = ("MOCHA_TRACK",)
     RETURN_NAMES = ("track_inverse",)
+    OUTPUT_TOOLTIPS = ("Inverted track that stabilizes frames to frame 0; connect to Mocha Apply Tracking.",)
 
 
     @classmethod
@@ -701,6 +716,7 @@ class MochaImportLens:
     FUNCTION = "execute"
     RETURN_TYPES = ("MOCHA_LENS",)
     RETURN_NAMES = ("lens",)
+    OUTPUT_TOOLTIPS = ("Mocha lens calibration intrinsics and distortion coefficients; connect to Mocha Apply / Remove Lens Distortion.",)
 
 
     @classmethod
@@ -766,6 +782,7 @@ class MochaApplyLens:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Undistorted or re-distorted image batch; connect to comp, tracking, or output nodes.",)
 
 
     @classmethod
@@ -814,6 +831,13 @@ class MochaImportProject:
     FUNCTION = "execute"
     RETURN_TYPES = ("MOCHA_PROJECT", "STRING", "INT", "INT", "FLOAT")
     RETURN_NAMES = ("project", "summary", "canvas_w", "canvas_h", "fps")
+    OUTPUT_TOOLTIPS = (
+        "Parsed Mocha project bundle with canvas dimensions, fps, and layer list; connect to Serialize or project consumers.",
+        "Human-readable summary of canvas size, fps, and layers; connect to text display nodes.",
+        "Project canvas width in pixels; connect to Mocha import nodes or Reformat.",
+        "Project canvas height in pixels; connect to Mocha import nodes or Reformat.",
+        "Project frame rate in frames per second; connect to Write or Viewer Pro fps.",
+    )
 
 
     @classmethod

@@ -261,6 +261,16 @@ class NukeMax_Read:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK", "C2C_EXR_PASSES", "AUDIO", "STRING", "STRING", "INT", "FLOAT")
     RETURN_NAMES = ("image", "alpha", "passes", "audio", "metadata", "frame_numbers", "frame_count", "fps")
+    OUTPUT_TOOLTIPS = (
+        "Decoded float32 RGB image or frame sequence; connect to Color, Merge, Viewer Pro, or Write nodes.",
+        "Alpha channel as a mask (ones if source has no alpha); connect to Premult, Merge, or Write nodes.",
+        "Lazy EXR pass bundle (empty for non-EXR media); connect to Shuffle Pass, Viewer Pro, or Write EXR Pro.",
+        "Lazy audio from video sources (silent for stills/sequences); connect to Write or Viewer Pro.",
+        "JSON report of media specs, timeline, headers, and color info; connect to Viewer Pro or Write nodes.",
+        "Compact frame-number range string (e.g. 1001-1100); connect to Write or Viewer Pro frame_numbers.",
+        "Number of loaded frames in the batch; connect to frame-count or schedule nodes.",
+        "Detected or configured frame rate in frames per second; connect to Write or Viewer Pro fps.",
+    )
     DESCRIPTION = ("Reads stills, numbered sequences and video (EXR, DPX, TIFF, PNG, JPEG, HDR, TGA, BMP, WebP, MOV, "
                    "MP4, MKV ...): a sequence from one frame or a pattern, frame range and step, missing-frame policy, "
                    "frame shift, OCIO on read, the video's sound, a contact sheet of the range.")

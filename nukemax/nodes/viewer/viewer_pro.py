@@ -24,6 +24,7 @@ class NukeMax_ViewerPro:
     OUTPUT_NODE = True
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Input image passed through untouched (or with view exposure/gamma/gain baked if apply_view_adjustment is enabled); connect to downstream nodes.",)
     DESCRIPTION = ("A professional viewer on the node: fit / 100% / zoom / pan, R G B A luma, exposure in stops, gamma, "
                    "gain, checkerboard alpha, exact pixel values, timeline with timecode. VIEW ONLY: the output is the "
                    "input, untouched, unless you press Apply view to output.")

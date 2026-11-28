@@ -67,6 +67,7 @@ class HDRImageToFloat32:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Scene-linear float32 image batch; connect to HDR Color Correct, HDR Tone Map, or Write EXR Pro.",)
 
     @classmethod
     def IS_CHANGED(cls, image, normalize=False, source_gamma=1.0, **kw):
@@ -124,6 +125,7 @@ class HDRFloat32ColorCorrect:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Color-graded scene-linear float32 image with alpha preserved; connect to HDR Tone Map, Merge, or Write EXR Pro.",)
 
     LUMA_WEIGHTS = {
         "Rec.709 / sRGB": LUMA_REC709,
@@ -224,6 +226,7 @@ class HDRExpandDynamicRange:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Scene-linear HDR image with expanded highlights and alpha preserved; connect to HDR Color Correct, 3-Point Relight, or Write EXR Pro.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -322,6 +325,7 @@ class HDRToneMap:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Display-referred [0,1] tone-mapped image with alpha preserved; connect to Preview, Viewer, or Write nodes.",)
 
     OPERATORS = [
         "filmic_aces",
@@ -427,6 +431,10 @@ class HDRHistogram:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "STRING")
     RETURN_NAMES = ("histogram", "stats")
+    OUTPUT_TOOLTIPS = (
+        "Rendered histogram chart image (512x320 RGB); connect to Preview or Viewer.",
+        "Multi-line text summary of min, max, mean, dynamic range in stops, and clipping percentages; connect to text display nodes.",
+    )
     OUTPUT_NODE = True          # L9.39: a scope with nothing after it never ran
 
     MODES = ["luminance", "rgb"]
@@ -637,6 +645,11 @@ class HDRExposureBlend:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "IMAGE", "STRING")
     RETURN_NAMES = ("blended_hdr", "blend_mask", "blend_info")
+    OUTPUT_TOOLTIPS = (
+        "Fused scene-linear HDR image; connect to HDR Color Correct, HDR Tone Map, or Write EXR Pro.",
+        "Visualization image showing bracket blend weights; connect to Viewer or Preview.",
+        "Summary of blend method, dynamic range in stops, and output value range; connect to text display nodes.",
+    )
 
     METHODS = [
         "Mertens Fusion",
@@ -803,6 +816,7 @@ class HDRShadowHighlightRecovery:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Scene-linear HDR image with lifted shadows and compressed highlights (alpha preserved); connect to HDR Tone Map or Write EXR Pro.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -873,6 +887,7 @@ class HDRHighlightSynthesis:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Scene-linear HDR image with synthesized highlight detail and alpha preserved; connect to HDR Tone Map, Glow, or Write EXR Pro.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -945,6 +960,10 @@ class HDR360Generate:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "IMAGE")
     RETURN_NAMES = ("panorama", "projection_map")
+    OUTPUT_TOOLTIPS = (
+        "Projected scene-linear equirectangular HDRI panorama; connect to 3-Point Relight's environment input or Write EXR Pro.",
+        "Normalized UV projection and coverage map (R=U, G=V, B=mask); connect to STMap Apply or Viewer.",
+    )
 
     PROJECTIONS = ["Equirectangular", "Cube_Map", "Mirror_Ball", "Angular_Map"]
     INTERPOLATIONS = ["Nearest", "Bilinear", "Bicubic", "Lanczos"]

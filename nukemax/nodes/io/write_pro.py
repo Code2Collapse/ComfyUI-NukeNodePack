@@ -121,6 +121,13 @@ class NukeMax_Write:
     OUTPUT_NODE = True
     RETURN_TYPES = ("STRING", "STRING", "INT", "STRING", "STRING")
     RETURN_NAMES = ("manifest", "written_paths", "frame_count", "backend", "metadata_report")
+    OUTPUT_TOOLTIPS = (
+        "JSON manifest listing written files, SHA-256 hashes, frames, and format details; connect to NukeMax Handoff.",
+        "Newline-separated list of verified written file paths; connect to display or logging nodes.",
+        "Number of frames written; connect to summary or reporting nodes.",
+        "Writer backend and codec string (with OCIO note if converted); connect to logging nodes.",
+        "JSON quality report counting clipped values, NaNs, and writer notes; connect to inspection nodes.",
+    )
     DESCRIPTION = ("Writes stills, numbered sequences (EXR, DPX, TIFF, PNG, JPEG) or a movie (ProRes, H.264, FFV1 - "
                    "what this machine can write) with sound: versioned, never a silent overwrite, atomic, a manifest "
                    "with SHA-256, the exact files listed.")

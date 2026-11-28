@@ -108,6 +108,7 @@ class Blur:
     DESCRIPTION = "Gaussian blur with independent horizontal / vertical size (Nuke Blur)."
     CATEGORY = "NukeMax/Filter"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Gaussian-blurred image (optionally including alpha); connect to Merge, Glow, or Viewer nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -134,6 +135,10 @@ class EdgeDetect:
     DESCRIPTION = "Edge detection (Sobel / Prewitt / Laplacian / Roberts) on luma → matte."
     CATEGORY = "NukeMax/Filter"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK"); RETURN_NAMES = ("image", "mask")
+    OUTPUT_TOOLTIPS = (
+        "Detected edge magnitude as an RGB image; connect to Merge or Viewer.",
+        "Detected edge magnitude as a mask in [0,1]; connect to Premult, Keymix, or Merge mask.",
+    )
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -175,6 +180,7 @@ class Emboss:
     DESCRIPTION = "Directional emboss (relief) filter."
     CATEGORY = "NukeMax/Filter"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Directional relief-embossed image with alpha preserved; connect to Merge (overlay/soft_light) or Viewer.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -205,6 +211,7 @@ class Bilateral:
     DESCRIPTION = "Edge-preserving (bilateral) smoothing — clean noise while keeping edges crisp."
     CATEGORY = "NukeMax/Filter"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Edge-preserving smoothed image with alpha preserved; connect to Color, Merge, or Keyer nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -250,6 +257,7 @@ class ZDefocus:
     DESCRIPTION = "Depth-driven defocus — blur scales with distance from the focal plane (a depth map drives it)."
     CATEGORY = "NukeMax/Filter"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Depth-defocused image with alpha preserved; connect to Merge, ToneMap, or Viewer nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -290,6 +298,7 @@ class MinMax:
     DESCRIPTION = "Morphological min / max / range filter (grow or shrink bright regions)."
     CATEGORY = "NukeMax/Filter"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Morphologically filtered image with alpha preserved; connect to Blur, Merge, or matte nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -321,6 +330,7 @@ class Position:
     DESCRIPTION = "Integer pixel translate (no interpolation), with black / wrap edges (Nuke Position)."
     CATEGORY = "NukeMax/Transform"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Integer-shifted image with no resampling blur; connect to Merge, Crop, or output nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -354,6 +364,7 @@ class ContactSheet:
     DESCRIPTION = "Lay every image in the batch out into a single rows×cols contact sheet."
     CATEGORY = "NukeMax/Transform"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Single-frame contact sheet tiling all batch frames; connect to Viewer or Write nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -405,6 +416,7 @@ class AppendClip:
     DESCRIPTION = "Concatenate two image batches along the frame (batch) axis — A then B."
     CATEGORY = "NukeMax/Transform"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Concatenated frame sequence in input a's resolution and channel count; connect to Viewer or Write nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -437,6 +449,10 @@ class Text:
     DESCRIPTION = "Burn text onto the image (slate / annotation). Uses PIL if available."
     CATEGORY = "NukeMax/Generate"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK"); RETURN_NAMES = ("image", "mask")
+    OUTPUT_TOOLTIPS = (
+        "Input image with rendered text composited over it; connect to Viewer or Write nodes.",
+        "Rasterized text alpha mask in [0,1]; connect to Merge mask, Premult, or Blur.",
+    )
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -487,6 +503,7 @@ class Grid:
     DESCRIPTION = "Generate a grid / graph-paper pattern (line spacing, width, colours)."
     CATEGORY = "NukeMax/Generate"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Generated grid pattern image; connect to STMap Apply, Transform, or Merge.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -519,6 +536,7 @@ class Vignette:
     DESCRIPTION = "Radial vignette — darken (or brighten) toward the frame edges."
     CATEGORY = "NukeMax/Generate"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Vignetted image with alpha preserved; connect to ToneMap, Merge, or Viewer nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -554,6 +572,7 @@ class ChannelMixer:
     DESCRIPTION = "RGB channel mixer — each output channel is a weighted sum of input R/G/B (e.g. B&W mix)."
     CATEGORY = "NukeMax/Color"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Channel-mixed image with alpha preserved; connect to Grade, Merge, or Viewer nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
@@ -586,6 +605,7 @@ class HistEQ:
     DESCRIPTION = "Histogram equalisation / CLAHE on luma — boost local contrast (cv2 if available)."
     CATEGORY = "NukeMax/Color"; FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Contrast-equalized image with alpha preserved; connect to Merge, Color, or Viewer nodes.",)
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod

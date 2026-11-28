@@ -30,6 +30,11 @@ class NukeMax_ReadMultiPass:
     FUNCTION = "execute"
     RETURN_TYPES = ("NUKE_PASSES", "IMAGE", "STRING")
     RETURN_NAMES = ("passes", "beauty", "pass_list")
+    OUTPUT_TOOLTIPS = (
+        "All EXR layers bundled as NUKE_PASSES; connect to Shuffle Pass or EXR Sequence Save.",
+        "Beauty RGB/RGBA image extracted from the EXR; connect to Color, Merge, or Viewer nodes.",
+        "Formatted text listing every pass name, channel count, and value range; connect to text display nodes.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, file_path="", frame=1, load_as_sequence=True, **kwargs):
@@ -128,6 +133,10 @@ class NukeMax_ShufflePass:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "STRING")
     RETURN_NAMES = ("image", "info")
+    OUTPUT_TOOLTIPS = (
+        "Extracted pass formatted as a 3- or 4-channel image; connect to Merge, Color, Filter, or Viewer nodes.",
+        "Summary of the extracted pass dimensions, channels, and min/max value range; connect to text inspection nodes.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):

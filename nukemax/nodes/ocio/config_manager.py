@@ -211,6 +211,11 @@ class NukeMax_OCIOConfigManager:
     OUTPUT_NODE = True
     RETURN_TYPES = (TYPE, "STRING", "STRING")
     RETURN_NAMES = ("ocio_config", "info", "working_space")
+    OUTPUT_TOOLTIPS = (
+        "Resolved OCIO config path or built-in URI; connect to any NukeMax OCIO node's ocio_config input.",
+        "JSON inventory of colourspaces, roles, displays, views, looks, formats, and missing LUTs; connect to inspection nodes.",
+        "Config's scene_linear role colourspace name; connect to OCIO Read/Write working or input space.",
+    )
     DESCRIPTION = ("The active OCIO config for the graph: built-in ACES, $OCIO, models/ocio_configs or a file. "
                    "Reports source, working space, roles, colour spaces, displays, views, looks, readable LUT formats "
                    "and missing LUTs; connect ocio_config to any NukeMax OCIO node. An edited config reloads by itself.")

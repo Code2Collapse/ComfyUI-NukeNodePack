@@ -101,6 +101,7 @@ class Premult:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Premultiplied RGB (or RGBA) image with RGB multiplied by alpha; connect to Merge (over) or Transform.",)
 
 
     @classmethod
@@ -133,6 +134,7 @@ class Unpremult:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Unpremultiplied straight RGB (or RGBA) image; connect to Grade or ColorCorrect, then follow with Premult.",)
 
 
     @classmethod

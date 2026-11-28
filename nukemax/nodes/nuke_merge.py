@@ -72,6 +72,10 @@ class Copy:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK")
     RETURN_NAMES = ("image", "alpha")
+    OUTPUT_TOOLTIPS = (
+        "Image combining routed R/G/B/A channels in B's format (keeping extra channels); connect to Premult, Merge, or Write nodes.",
+        "Routed alpha channel as a mask; connect to Premult, Merge mask, or matte tools.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -112,6 +116,10 @@ class HueKeyer:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK")
     RETURN_NAMES = ("image", "matte")
+    OUTPUT_TOOLTIPS = (
+        "Input image (with matte written to alpha when set_alpha is enabled); connect to Premult, Merge, or Color nodes.",
+        "Extracted hue-and-saturation matte in [0,1]; connect to Premult, Keymix, or Merge mask.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):

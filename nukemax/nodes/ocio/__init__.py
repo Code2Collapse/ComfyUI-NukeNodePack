@@ -286,6 +286,7 @@ class OCIOLogConvert:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
+    OUTPUT_TOOLTIPS = ("Image converted between scene_linear and compositing_log roles; connect to Grade, ColorCorrect, or OCIO nodes.",)
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -331,6 +332,10 @@ class OCIODisplay:
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "STRING")
     RETURN_NAMES = ("image", "info_json")
+    OUTPUT_TOOLTIPS = (
+        "Display-transformed image with the chosen display/view baked in; connect to Preview, Viewer, or output nodes.",
+        "JSON summary of config path, display, view, and direction (or available displays/views when list_options is on); connect to text display nodes.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
