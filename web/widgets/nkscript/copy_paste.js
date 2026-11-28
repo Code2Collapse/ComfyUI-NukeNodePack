@@ -187,23 +187,28 @@ window.addEventListener("keydown", (ev) => {
     else if (k === "v") { ev.preventDefault(); _paste(); }
 });
 
+const _NK_ITEMS = () => [
+    null,
+    { content: "Copy as NkScript (Ctrl+Shift+C)", callback: _copy },
+    { content: "Paste NkScript (Ctrl+Shift+V)", callback: _paste },
+];
+
 app.registerExtension({
     name: "NukeMax.NkScript",
+    // L9.358: the frontend's context-menu API (fe 1.52+ verified); monkey-patching getCanvasMenuOptions logged a
+    // deprecation warning on every load
+    getCanvasMenuItems() {
+        return _NK_ITEMS();
+    },
     async setup() {
         console.log("[NukeMax] NkScript clipboard extension loaded (Ctrl+Shift+C / Ctrl+Shift+V)");
-        // Add right-click canvas menu items.
+        // fallback only for an old frontend without the hook (no version global): patch the canvas menu
+        if (window.__COMFYUI_FRONTEND_VERSION__) return;
         const origMenu = LGraphCanvas.prototype.getCanvasMenuOptions;
         LGraphCanvas.prototype.getCanvasMenuOptions = function () {
-            try {
-                const opts = origMenu.apply(this, arguments) || [];
-                opts.push(null);
-                opts.push({ content: "Copy as NkScript (Ctrl+Shift+C)", callback: _copy });
-                opts.push({ content: "Paste NkScript (Ctrl+Shift+V)", callback: _paste });
-                return opts;
-            } catch (err) {
-                console.warn("[NkScript] menu patch error:", err);
-                return origMenu ? origMenu.apply(this, arguments) || [] : [];
-            }
+            const opts = origMenu?.apply(this, arguments) || [];
+            try { opts.push(..._NK_ITEMS()); } catch (err) { console.warn("[NkScript] menu patch error:", err); }
+            return opts;
         };
     },
 });
