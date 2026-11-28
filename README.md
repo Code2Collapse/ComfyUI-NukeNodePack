@@ -1,5 +1,7 @@
 # ComfyUI-NukeMaxNodes
 
+> **Recent changes (2026-11-29).** Every node now has input + output tooltips. Read Multi-Pass fails loudly on a missing/unreadable file (was a silent black frame). NkScript canvas menu moved to the supported hook (no deprecation warning). ProRes 4444 alpha round-trip verified.
+
 > ### 📖 Full node & parameter reference
 > **[NODE_REFERENCE.md](NODE_REFERENCE.md)** documents **every node in this pack**:
 > each input's type, default, valid range and what it actually does, plus every
