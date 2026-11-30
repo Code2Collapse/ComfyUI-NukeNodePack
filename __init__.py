@@ -64,6 +64,8 @@ _ECOSYSTEMS = (
     ".nukemax.nodes.ocio_color",
     # Batch 3 (Radiance): HDR / IBL scene-linear nodes.
     ".nukemax.nodes.hdr",
+    # Plate-match tier (owner 2026-11-30, Varanasi doc B6): border-ring colour match.
+    ".nukemax.nodes.plate_match",
 )
 
 for mod_name in _ECOSYSTEMS:
