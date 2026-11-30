@@ -1,5 +1,7 @@
 # ComfyUI-NukeMaxNodes
 
+> **Recent changes (2026-11-30).** New Plate Tools: **Border-Ring Color Match** (measures a generator's colour shift only on untouched background around the subject; gain/offset, 3x3 affine or Oklab chroma), **Plate Grain Match, Masked**, **Two-Shot Pass Comp** (back-to-front two-character composite with holdout) and **Flow-Warp Ornament Comp** (carries the plate's real beads onto a body that changed shape). Linear float, HDR-safe; tested on synthetic data, not yet on production footage.
+>
 > **Recent changes (2026-11-29).** Every node now has input + output tooltips. Read Multi-Pass fails loudly on a missing/unreadable file (was a silent black frame). NkScript canvas menu moved to the supported hook (no deprecation warning). ProRes 4444 alpha round-trip verified.
 
 > ### 📖 Full node & parameter reference
