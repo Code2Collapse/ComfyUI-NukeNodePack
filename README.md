@@ -316,6 +316,17 @@ Six nodes ported from ComfyUI_Detonate (MIT; see NOTICE.md). Each one was checke
 - **Matte Density Adjust** gained `erode_dilate`, `blur`, `black_point` and `white_point` (from Detonate's Matte Control). Their defaults leave saved workflows' output unchanged.
 - **Keyer** gained `refine` (off / guided filter), `refine_radius` and `refine_eps` (from radiance's Linear Matting) for cleaner hair edges. Default off = unchanged.
 
+## Lens and optics looks (2026-12-02)
+
+Ported from radiance (GPL-3.0), ComfyUI-ER-VFX-Nodepack (MIT) and ComfyUI_Detonate (MIT); each one was checked against its original on the same inputs. All six keep the alpha channel.
+
+- **Chromatic Aberration**: radial colour fringing, add or remove.
+- **Anamorphic Streaks**: horizontal / vertical / cross streaks from bright highlights.
+- **Lens Flare**: one flare from widgets, up to 3 more via `extra_flares_json`; `blend` screen (default) or add (linear / HDR plates).
+- **Lens Dirt**: procedural lens dirt lit by the image's highlights, or a scanned plate via `dirt_texture`.
+- **Lens Blur**: disc or N-blade bokeh with optional colour fringe.
+- **Grain**: generate film / digital / organic / halftone grain with a fixed seed (use Grain Match to copy a plate's grain).
+
 ## Example workflow
 
 `example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).

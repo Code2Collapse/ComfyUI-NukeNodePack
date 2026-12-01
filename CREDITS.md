@@ -21,6 +21,8 @@ badge and credits (a GPL-3.0 LICENSE file is present in the local checkout as of
 
 L9.400: Lens Distortion (`nukemax/nodes/lens/radiance_lens.py`, from nodes/vfx/optics.py) and the
 Keyer `refine = guided filter` mode (from nodes/vfx/masking.py RadianceLinearMatting).
+L9.400 batch B: Chromatic Aberration, Anamorphic Streaks and the `film (radiance)` Grain model
+(`nukemax/nodes/lens/optics_look.py`, from nodes/vfx/optics.py); parity in `tests/test_l9400_batch_b.py`.
 
 The source for **`nukemax/nodes/hdr/`** and **`nukemax/utils/hdr_linear.py`** —
 the nine `NukeMax/HDR` nodes: Image To Float32, Float32 Color Correct, Expand
@@ -66,6 +68,16 @@ L9.400 batch A: Cryptomatte, Edge Defringe, Trimap Generate and Color Key in
 `nukemax/nodes/keying/detonate_matte.py`; GridWarp and IDisplace in
 `nukemax/nodes/lens/detonate_warp.py`. Logic ported; parity with the original is
 tested in `tests/test_l9400_batch_a.py`.
+
+L9.400 batch B: the film / digital / organic / halftone grain models of Grain
+(`nukemax/nodes/lens/optics_look.py`, from nodes/filter/grain.py); parity in `tests/test_l9400_batch_b.py`.
+
+### ComfyUI-ER-VFX-Nodepack — Héctor Gallego Fernández (ER Academy)
+<https://github.com/esperandoelrender/ComfyUI-ER-VFX-Nodepack> · **MIT** (LICENSE file, Copyright (c) 2026)
+
+L9.400 batch B: Lens Flare, Lens Dirt and Lens Blur (aperture bokeh) in
+`nukemax/nodes/lens/optics_look.py`, from er_lens_fx/__init__.py. Logic ported; the upstream
+WebGL panel UI is not copied (plain widgets). Parity in `tests/test_l9400_batch_b.py`.
 
 ### ComfyUI-ReLight
 **MIT** (README badge and LICENSE)

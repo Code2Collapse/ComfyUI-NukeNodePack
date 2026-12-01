@@ -279,3 +279,13 @@ except Exception as _l9400b_exc:  # noqa: BLE001
     import logging as _l9400b_log
 
     _l9400b_log.getLogger("nukemax").warning("[NukeMax] radiance_lens not loaded: %s", _l9400b_exc)
+# L9.400 batch B: lens / optics look (radiance GPL-3.0, ER-VFX MIT, Detonate MIT). Guarded like the blocks above.
+try:
+    from .optics_look import NODE_CLASS_MAPPINGS as _l9400c_map, NODE_DISPLAY_NAME_MAPPINGS as _l9400c_names
+
+    NODE_CLASS_MAPPINGS.update(_l9400c_map)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_l9400c_names)
+except Exception as _l9400c_exc:  # noqa: BLE001
+    import logging as _l9400c_log
+
+    _l9400c_log.getLogger("nukemax").warning("[NukeMax] optics_look not loaded: %s", _l9400c_exc)
