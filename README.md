@@ -309,6 +309,13 @@ Six nodes ported from ComfyUI_Detonate (MIT; see NOTICE.md). Each one was checke
 - **GridWarp**: warps an image by moving grid points (JSON offsets); invalid JSON gives a plain error.
 - **IDisplace**: displaces pixels by a displacement map (Clamp / Wrap / Black edges).
 
+## Clip repair, lens distortion, matte and keyer options (2026-12-02)
+
+- **Clip Repair** (from ComfyUI-OCIO, Apache-2.0): rebuilds clipped highlights of a plate from a reconstruction, with optional shadow handling and level matching.
+- **Lens Distortion** (from radiance, GPL-3.0): applies or removes a k1/k2 lens model, with padding modes and an ST-map output.
+- **Matte Density Adjust** gained `erode_dilate`, `blur`, `black_point` and `white_point` (from Detonate's Matte Control). Their defaults leave saved workflows' output unchanged.
+- **Keyer** gained `refine` (off / guided filter), `refine_radius` and `refine_eps` (from radiance's Linear Matting) for cleaner hair edges. Default off = unchanged.
+
 ## Example workflow
 
 `example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).
