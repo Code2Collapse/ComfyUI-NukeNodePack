@@ -298,6 +298,17 @@ ComfyUI with this pack and fails on an import failure, no registered node, or a 
 - NkScript (Ctrl+Shift+C / V, NkScript Parse / Serialize) reads braced values as Nuke does: numbers are a list, words are text. It also took over ComfyUI-CustomNodePacks' TCL Parse / Serialize: saved ones load as the NkScript nodes.
 - EXR Sequence Read / Write took over ComfyUI-CustomNodePacks' Load / Save EXR: `single_file` on Read and `file_path` on Write run that engine unchanged. That is OpenImageIO first, named AOV channels, compression, metadata, an alpha channel and an `info_json` output. Saved ones load as these nodes and write the same files (only OpenImageIO's write time stamp differs).
 
+## Keying and warp nodes from ComfyUI_Detonate (2026-12-02)
+
+Six nodes ported from ComfyUI_Detonate (MIT; see NOTICE.md). Each one was checked against the original Detonate code on the same inputs:
+
+- **Cryptomatte**: pick objects by name from a Cryptomatte EXR (`exr_path`); outputs a MASK, an IMAGE of the matte and the manifest names.
+- **Edge Defringe**: removes coloured fringes on matte edges (Erode Matte / Color Suppress / Premult Fix / All); takes a separate `alpha` MASK for images without alpha.
+- **Trimap Generate**: builds a foreground / unknown / background trimap from a mask for matting.
+- **Color Key**: keys a chosen colour into a mask, with tolerance and feather.
+- **GridWarp**: warps an image by moving grid points (JSON offsets); invalid JSON gives a plain error.
+- **IDisplace**: displaces pixels by a displacement map (Clamp / Wrap / Black edges).
+
 ## Example workflow
 
 `example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).
