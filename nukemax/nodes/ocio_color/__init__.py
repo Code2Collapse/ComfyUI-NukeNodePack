@@ -1021,3 +1021,13 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "NukeMax_OCIOConfigInfo": "OCIO Config Info",
     **_GRADE_D,
 }
+# L9.400 batch A: Clip Repair (ComfyUI-OCIO, Apache-2.0). Guarded so a failure never costs this family its nodes.
+try:
+    from .clip_repair import NODE_CLASS_MAPPINGS as _l9400_map, NODE_DISPLAY_NAME_MAPPINGS as _l9400_names
+
+    NODE_CLASS_MAPPINGS.update(_l9400_map)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_l9400_names)
+except Exception as _l9400_exc:  # noqa: BLE001
+    import logging as _l9400_log
+
+    _l9400_log.getLogger("nukemax").warning("[NukeMax] clip_repair not loaded: %s", _l9400_exc)

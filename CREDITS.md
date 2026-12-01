@@ -17,7 +17,10 @@ not assumed. Where a project declares a licence only in its README or
 
 ### radiance — FXTD Studios
 <https://github.com/fxtdstudios/radiance> · **GPL-3.0**, declared in the README
-badge and credits; the repository ships **no LICENSE file**
+badge and credits (a GPL-3.0 LICENSE file is present in the local checkout as of 2026-12-02)
+
+L9.400: Lens Distortion (`nukemax/nodes/lens/radiance_lens.py`, from nodes/vfx/optics.py) and the
+Keyer `refine = guided filter` mode (from nodes/vfx/masking.py RadianceLinearMatting).
 
 The source for **`nukemax/nodes/hdr/`** and **`nukemax/utils/hdr_linear.py`** —
 the nine `NukeMax/HDR` nodes: Image To Float32, Float32 Color Correct, Expand
@@ -50,10 +53,14 @@ ACES 1.2 config is BSD via colour-science.
 ### ComfyUI-OCIO — Slava Sexton (AI VFX NEWS)
 <https://github.com/SlavaSexton/ComfyUI-OCIO> · **Apache-2.0** (GitHub LICENSE, checked 2026-11-07; the README badge said MIT when ported)
 
-The OCIO grade and curve work in `nukemax/nodes/ocio_color/`.
+The OCIO grade and curve work in `nukemax/nodes/ocio_color/`; L9.400: Clip Repair
+(`nukemax/nodes/ocio_color/clip_repair.py`, from repair_nodes.py, LICENSE file Apache-2.0 confirmed 2026-12-02).
 
 ### ComfyUI_Detonate — ComfyUI_Detonate Contributors
 <https://github.com/aTanguay/ComfyUI_Detonate> · **MIT** (LICENSE file)
+
+L9.400 batch A part 2: the MatteControl erode/dilate, blur and black/white-point options
+appended to Matte Density Adjust (`nukemax/nodes/edges/__init__.py`).
 
 L9.400 batch A: Cryptomatte, Edge Defringe, Trimap Generate and Color Key in
 `nukemax/nodes/keying/detonate_matte.py`; GridWarp and IDisplace in

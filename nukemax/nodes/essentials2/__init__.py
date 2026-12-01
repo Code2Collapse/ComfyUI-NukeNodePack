@@ -242,8 +242,13 @@ class Keyer:
                 "channel": (("luminance", "red", "green", "blue"), {"default": "luminance", "tooltip": "Channel or Rec.709 luminance used as the keying signal."}),
                 "range_low": ("FLOAT", {"default": 0.2, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Lower bound of the keyed value range. Raising it excludes darker pixels from the matte; lowering it includes more shadows."}),
                 "range_high": ("FLOAT", {"default": 0.8, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Upper bound of the keyed value range. Lowering it excludes brighter pixels; raising it includes more highlights."}),
-                "softness": ("FLOAT", {"default": 0.1, "min": 0.0, "max": 0.5, "step": 0.005, "tooltip": "Falloff width outside range_low and range_high. Raising it softens the matte transitions; lowering it makes the key harder."})}}
-    def execute(self, image, channel, range_low, range_high, softness):
+                "softness": ("FLOAT", {"default": 0.1, "min": 0.0, "max": 0.5, "step": 0.005, "tooltip": "Falloff width outside range_low and range_high. Raising it softens the matte transitions; lowering it makes the key harder."})},
+                # L9.400: LinearMatting refine (radiance, GPL-3.0). Appended at the END; "off" = old output.
+                "optional": {
+                "refine": (("off", "guided filter"), {"default": "off", "tooltip": "Refine the pulled matte with a guided filter that follows the image's edges (radiance Linear Matting). off = the plain key."}),
+                "refine_radius": ("INT", {"default": 12, "min": 0, "max": 128, "step": 1, "tooltip": "Guided-filter window radius and unknown-band width; neighbourhoods fully >=0.99 / <=0.01 stay solid. 0 keeps the key."}),
+                "refine_eps": ("FLOAT", {"default": 1e-4, "min": 1e-6, "max": 1e-1, "step": 1e-6, "tooltip": "Guided-filter regularisation: small follows fine edges, large stays closer to a blurred key."})}}
+    def execute(self, image, channel, range_low, range_high, softness, refine="off", refine_radius=12, refine_eps=1e-4):
         require_image_bhwc(image)
         rgb, _ = _split(image)
         src = {"red": rgb[..., 0], "green": rgb[..., 1], "blue": rgb[..., 2]}.get(channel, _luma(rgb))
@@ -251,8 +256,45 @@ class Keyer:
         up = ((src - (lo - sf)) / sf).clamp(0, 1)
         dn = (((hi + sf) - src) / sf).clamp(0, 1)
         matte = (up * dn).clamp(0, 1)
+        if refine == "guided filter":
+            matte = guided_matte(image, matte, int(refine_radius), float(refine_eps))
         img = matte.unsqueeze(-1).repeat(1, 1, 1, 3)
         return (img.contiguous(), matte.contiguous())
+
+
+# PORTED FROM: radiance nodes/vfx/masking.py RadianceLinearMatting.apply (GPL-3.0,
+# https://github.com/fxtdstudios/radiance; notice in NOTICE.md). Same guided filter (He et al., zero-padded
+# separable box mean, channel-averaged) and trimap clamp; radiance chunking replaced by a per-frame loop.
+# Checked against the original in tests/test_l9400_batch_a2.py.
+def guided_matte(image, mask, radius, eps):
+    B, H, W, C = image.shape
+    r = radius * 2 + 1
+    pad = r // 2
+
+    def box(x):
+        if r == 1:
+            return x
+        x = F.avg_pool2d(x, (1, r), stride=1, padding=(0, pad))
+        return F.avg_pool2d(x, (r, 1), stride=1, padding=(pad, 0))
+
+    single = mask.shape[0] == 1
+    out = []
+    for i in range(B):
+        I = image[i:i + 1].to(torch.float32).permute(0, 3, 1, 2)
+        p = (mask[:1] if single else mask[i:i + 1]).to(image.device, torch.float32).unsqueeze(1).clamp(0.0, 1.0)
+        mean_I, mean_p = box(I), box(p)
+        a = (box(I * p) - mean_I * mean_p) / (box(I * I) - mean_I * mean_I + eps)
+        b = mean_p - a * mean_I
+        q = (box(a) * I + box(b)).mean(dim=1, keepdim=True).clamp_(0.0, 1.0)
+        if pad == 0:
+            q = p.expand(q.shape)
+        else:
+            hi = F.max_pool2d(F.max_pool2d(p, (1, r), stride=1, padding=(0, pad)), (r, 1), stride=1, padding=(pad, 0))
+            lo = -F.max_pool2d(-p, (1, r), stride=1, padding=(0, pad))
+            lo = -F.max_pool2d(-lo, (r, 1), stride=1, padding=(pad, 0))
+            q = torch.where(lo >= 0.99, 1.0, torch.where(hi <= 0.01, 0.0, q))
+        out.append(q.squeeze(1))
+    return torch.cat(out, 0)
 
 
 @resilient

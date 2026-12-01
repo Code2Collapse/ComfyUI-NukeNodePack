@@ -269,3 +269,13 @@ except Exception as _l9400_exc:  # noqa: BLE001
     import logging as _l9400_log
 
     _l9400_log.getLogger("nukemax").warning("[NukeMax] detonate_warp not loaded: %s", _l9400_exc)
+# L9.400 batch A: Lens Distortion (radiance, GPL-3.0). Guarded like the block above.
+try:
+    from .radiance_lens import NODE_CLASS_MAPPINGS as _l9400b_map, NODE_DISPLAY_NAME_MAPPINGS as _l9400b_names
+
+    NODE_CLASS_MAPPINGS.update(_l9400b_map)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_l9400b_names)
+except Exception as _l9400b_exc:  # noqa: BLE001
+    import logging as _l9400b_log
+
+    _l9400b_log.getLogger("nukemax").warning("[NukeMax] radiance_lens not loaded: %s", _l9400b_exc)

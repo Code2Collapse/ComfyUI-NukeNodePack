@@ -94,6 +94,54 @@ class NormalAwareEdgeBlur:
         return (_mask_back(m).clamp(0, 1),)
 
 
+# ── MatteControl stages (L9.400). PORTED FROM: ComfyUI_Detonate nodes/matte/mattecontrol.py
+# (MIT, https://github.com/aTanguay/ComfyUI_Detonate; notice in NOTICE.md). Same kernels and thresholds;
+# checked against the original in tests/test_l9400_batch_a2.py.
+def _mc_erode_dilate(matte, amount):
+    import cv2
+    import numpy as np
+    if abs(amount) < 0.01:
+        return matte
+    u8 = (np.clip(matte, 0, 1) * 255).astype(np.uint8)
+    k = int(abs(amount) * 2 + 1)
+    k = max(3, k + 1 if k % 2 == 0 else k)
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+    it = max(1, int(abs(amount) / 2))
+    out = cv2.erode(u8, kernel, iterations=it) if amount < 0 else cv2.dilate(u8, kernel, iterations=it)
+    return out.astype(np.float32) / 255.0
+
+
+def _mc_blur(matte, radius):
+    import cv2
+    if radius < 0.01:
+        return matte
+    k = max(3, int(radius * 2) * 2 + 1)
+    return cv2.GaussianBlur(matte, (k, k), sigmaX=radius, sigmaY=radius)
+
+
+def _matte_control_pre(mask, erode_dilate, blur):
+    try:
+        import cv2  # noqa: F401
+    except ImportError as exc:
+        raise RuntimeError("Matte Density Adjust: erode_dilate / blur need OpenCV (opencv-python), which is not "
+                           "installed in this Python. Set both to 0 or install opencv-python.") from exc
+    frames = []
+    for b in range(mask.shape[0]):
+        m = mask[b].detach().cpu().float().numpy()
+        if abs(erode_dilate) > 0.01:
+            m = _mc_erode_dilate(m, erode_dilate)
+        if blur > 0.01:
+            m = _mc_blur(m, blur)
+        frames.append(torch.from_numpy(m))
+    return torch.stack(frames, 0).to(mask.device)
+
+
+def _mc_clip_levels(m, black_point, white_point):
+    if black_point >= white_point:
+        white_point = black_point + 0.001
+    return ((m - black_point) / (white_point - black_point + 1e-7)).clamp(0.0, 1.0)
+
+
 @resilient
 class MatteDensityAdjust:
     """Apply gamma/contrast only to the semi-transparent edge band.
@@ -122,17 +170,30 @@ class MatteDensityAdjust:
                 "edge_lo": ("FLOAT", {"default": 0.01, "min": 0.0, "max": 0.5, "tooltip": "Lower alpha bound that defines the edge band."}),
                 "edge_hi": ("FLOAT", {"default": 0.99, "min": 0.5, "max": 1.0, "tooltip": "Upper alpha bound that defines the edge band."}),
             },
+            # L9.400: MatteControl options (Detonate, MIT). Appended at the END; defaults are a no-op.
+            "optional": {
+                "erode_dilate": ("FLOAT", {"default": 0.0, "min": -100.0, "max": 100.0, "step": 0.1, "tooltip": "Before the density adjust: negative contracts (erode), positive expands (dilate) the matte, elliptical kernel. 0 = off."}),
+                "blur": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 100.0, "step": 0.1, "tooltip": "Gaussian edge blur (sigma px) after erode/dilate, before the density adjust. 0 = off."}),
+                "black_point": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.001, "tooltip": "Final levels: values at or below become 0. 0 with white_point 1 = off."}),
+                "white_point": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.001, "tooltip": "Final levels: values at or above become 1."}),
+            },
         }
 
-    def execute(self, mask, gamma, contrast, edge_lo, edge_hi):
+    def execute(self, mask, gamma, contrast, edge_lo, edge_hi, erode_dilate=0.0, blur=0.0,
+                black_point=0.0, white_point=1.0):
         m = mask
+        if abs(erode_dilate) > 0.01 or blur > 0.01:
+            m = _matte_control_pre(m, float(erode_dilate), float(blur))
         # Smooth gating: 1 inside the edge band, 0 outside.
         t_lo = ((m - edge_lo) / max(edge_lo * 0.5, 1e-4)).clamp(0, 1)
         t_hi = ((edge_hi - m) / max((1.0 - edge_hi) * 0.5, 1e-4)).clamp(0, 1)
         gate = t_lo * t_hi
         adjusted = ((m - 0.5) * contrast + 0.5).clamp(1e-6, 1).pow(1.0 / max(gamma, 1e-6))
         out = m * (1 - gate) + adjusted * gate
-        return (out.clamp(0, 1),)
+        out = out.clamp(0, 1)
+        if abs(black_point) > 0.001 or abs(white_point - 1.0) > 0.001:
+            out = _mc_clip_levels(out, float(black_point), float(white_point))
+        return (out,)
 
 
 @resilient
