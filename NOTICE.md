@@ -33,6 +33,7 @@ header says so.
 | `NukeMax/IO` EXR sequence, `NukeMax/OCIO` transforms | [ComfyUI-ACES-IO](https://github.com/BISAM20/ComfyUI-ACES-IO) by BISAM20 | README says **MIT** |
 | `NukeMax/OCIO` grade / curves | [ComfyUI-OCIO](https://github.com/SlavaSexton/ComfyUI-OCIO) by Slava Sexton (AI VFX NEWS) | **Apache-2.0** (GitHub LICENSE as of 2026-11-07; the README badge said MIT when ported - both are compatible with GPL-3.0) |
 | `NukeMax` Nuke-parity operators (Levels, MultiPass, ShufflePass, Viewer) | [nuke-nodes-comfyui](https://github.com/sumitchatterjee13/nuke-nodes-comfyui) by Sumit Chatterjee | README says **MIT** |
+| `NukeMax/Keying` Cryptomatte, Edge Defringe, Trimap Generate, Color Key (`nukemax/nodes/keying/detonate_matte.py`); `NukeMax/Transform` GridWarp, IDisplace (`nukemax/nodes/lens/detonate_warp.py`) | [ComfyUI_Detonate](https://github.com/aTanguay/ComfyUI_Detonate) by ComfyUI_Detonate Contributors | **MIT** (LICENSE file: "MIT License, Copyright (c) 2025 ComfyUI_Detonate Contributors"; the full MIT permission notice applies to those files) |
 
 None of the four upstream clones in this workspace's `third_party/` ships an
 actual `LICENSE` file; the licence in each row is the one the project's README

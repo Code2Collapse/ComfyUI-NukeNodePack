@@ -52,6 +52,14 @@ ACES 1.2 config is BSD via colour-science.
 
 The OCIO grade and curve work in `nukemax/nodes/ocio_color/`.
 
+### ComfyUI_Detonate — ComfyUI_Detonate Contributors
+<https://github.com/aTanguay/ComfyUI_Detonate> · **MIT** (LICENSE file)
+
+L9.400 batch A: Cryptomatte, Edge Defringe, Trimap Generate and Color Key in
+`nukemax/nodes/keying/detonate_matte.py`; GridWarp and IDisplace in
+`nukemax/nodes/lens/detonate_warp.py`. Logic ported; parity with the original is
+tested in `tests/test_l9400_batch_a.py`.
+
 ### ComfyUI-ReLight
 **MIT** (README badge and LICENSE)
 

@@ -259,3 +259,13 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "NukeMax_STMapInvert": "STMap Invert",
     "NukeMax_STMapIdentity": "STMap Identity",
 }
+# L9.400 batch A: Detonate ports (MIT). Guarded so a failure never costs this family its nodes.
+try:
+    from .detonate_warp import NODE_CLASS_MAPPINGS as _l9400_map, NODE_DISPLAY_NAME_MAPPINGS as _l9400_names
+
+    NODE_CLASS_MAPPINGS.update(_l9400_map)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_l9400_names)
+except Exception as _l9400_exc:  # noqa: BLE001
+    import logging as _l9400_log
+
+    _l9400_log.getLogger("nukemax").warning("[NukeMax] detonate_warp not loaded: %s", _l9400_exc)
