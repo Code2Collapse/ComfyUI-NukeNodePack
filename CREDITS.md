@@ -23,6 +23,9 @@ L9.400: Lens Distortion (`nukemax/nodes/lens/radiance_lens.py`, from nodes/vfx/o
 Keyer `refine = guided filter` mode (from nodes/vfx/masking.py RadianceLinearMatting).
 L9.400 batch B: Chromatic Aberration, Anamorphic Streaks and the `film (radiance)` Grain model
 (`nukemax/nodes/lens/optics_look.py`, from nodes/vfx/optics.py); parity in `tests/test_l9400_batch_b.py`.
+L9.400 batch C: CDL Read / CDL Write (from nodes/color/cdl.py and io/formats.py), Bit-Depth Degrade
+(from nodes/color/colorspace.py) in `nukemax/nodes/color/grade_io.py`, and the LUT Blend modes of LUT Apply
+(`nukemax/nodes/ocio_color/__init__.py`, from color/lut.py); parity in `tests/test_l9400_batch_c.py`.
 
 The source for **`nukemax/nodes/hdr/`** and **`nukemax/utils/hdr_linear.py`** —
 the nine `NukeMax/HDR` nodes: Image To Float32, Float32 Color Correct, Expand
@@ -71,6 +74,16 @@ tested in `tests/test_l9400_batch_a.py`.
 
 L9.400 batch B: the film / digital / organic / halftone grain models of Grain
 (`nukemax/nodes/lens/optics_look.py`, from nodes/filter/grain.py); parity in `tests/test_l9400_batch_b.py`.
+L9.400 batch C: the HSV controls of HueCorrect (`nukemax/nodes/nuke_grade.py`, from
+nodes/color/huesatval.py); parity in `tests/test_l9400_batch_c.py`.
+
+### ComfyUI-NKD-Basic-Tools — Nekodificador
+<https://github.com/Nekodificador/ComfyUI-NKD-Basic-Tools> · **GPL-3.0** (LICENSE file in the local -git checkout)
+
+L9.400 batch C: Gradient Map and Color Warp in `nukemax/nodes/color/grade_io.py` and the OKLab mesh engine in
+`nukemax/nodes/color/_nkd_color_core.py` (from nkd_gradient_map.py, nkd_color_ramp.py, nkd_color_warp.py and
+color_core/). Logic ported; the upstream live-preview / mesh-editor UI is not copied. Parity in
+`tests/test_l9400_batch_c.py`.
 
 ### ComfyUI-ER-VFX-Nodepack — Héctor Gallego Fernández (ER Academy)
 <https://github.com/esperandoelrender/ComfyUI-ER-VFX-Nodepack> · **MIT** (LICENSE file, Copyright (c) 2026)

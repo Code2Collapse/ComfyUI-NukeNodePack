@@ -607,6 +607,35 @@ class ColorMatrix:
         return (out, json.dumps(info, indent=2))
 
 
+# PORTED FROM: radiance (third_party/radiance) by FXTD Studios - color/lut.py RadianceLUTBlend blend modes
+# (GPL-3.0, same licence as this pack). Arithmetic unchanged; checked in tests/test_l9400_batch_c.py.
+LUT_BLEND_MODES = ("Linear", "Luminosity", "Saturation", "Hue")
+
+
+def _l709(x: torch.Tensor) -> torch.Tensor:
+    return (0.2126 * x[..., 0] + 0.7152 * x[..., 1] + 0.0722 * x[..., 2]).unsqueeze(-1)
+
+
+def blend_lut_results(a: torch.Tensor, b: torch.Tensor, t: float, mode: str) -> torch.Tensor:
+    """Blend two LUT results (radiance RadianceLUTBlend modes)."""
+    if mode == "Luminosity":
+        la, lb = _l709(a), _l709(b)
+        return a * ((la * (1.0 - t) + lb * t) / (la + 1e-10))
+    if mode == "Saturation":
+        la, lb = _l709(a), _l709(b)
+        blended = la + ((a - la) * (1.0 - t) + (b - lb) * t)
+        return blended * (la / (_l709(blended) + 1e-10))
+    if mode == "Hue":
+        la, lb = _l709(a), _l709(b)
+        mag_a = torch.sqrt(torch.sum((a - la) ** 2, dim=-1, keepdim=True) + 1e-10)
+        dir_b = (b - lb) / (torch.sqrt(torch.sum((b - lb) ** 2, dim=-1, keepdim=True)) + 1e-10)
+        dir_a = (a - la) / (mag_a + 1e-10)
+        h = dir_a * (1.0 - t) + dir_b * t
+        h = h / (torch.sqrt(torch.sum(h ** 2, dim=-1, keepdim=True)) + 1e-10)
+        return la + h * mag_a
+    return a * (1.0 - t) + b * t
+
+
 @resilient
 class LUTApply:
     """3D / 1D `.cube` LUT with tetrahedral interpolation, HDR-aware."""
@@ -650,10 +679,19 @@ class LUTApply:
         }, "optional": {
             "native_lut_path": ("STRING", {"default": "",
                 "tooltip": "When set, load .3dl/.csp/.spi* from this path instead of lut_file."}),
+            # L9.400 batch C (radiance RadianceLUTBlend, GPL-3.0): blend toward a second LUT. "none" = off.
+            "lut_file_b": (["none"] + _lut_choices(_LUT_EXTS), {"default": "none",
+                "tooltip": "Optional second .cube LUT to blend toward (LUT Blend). none = single LUT, unchanged."}),
+            "blend_factor": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01,
+                "tooltip": "0 = LUT A only, 1 = LUT B only. Used only when lut_file_b is set."}),
+            "blend_mode": (list(LUT_BLEND_MODES), {"default": "Linear",
+                "tooltip": "Linear: mix the two results. Luminosity: A's colour with mixed luminance. Saturation: "
+                           "mixed chroma at A's luminance. Hue: mixed chroma direction, A's chroma amount and luma."}),
         }}
 
     def execute(self, image, lut_file, interpolation="tetrahedral",
-                above_domain="extrapolate", mix=1.0, native_lut_path=""):
+                above_domain="extrapolate", mix=1.0, native_lut_path="",
+                lut_file_b="none", blend_factor=0.5, blend_mode="Linear"):
         require_image_bhwc(image)
         if native_lut_path and str(native_lut_path).strip():
             from ...utils.sumit_lut_native import load_native_lut
@@ -666,6 +704,14 @@ class LUTApply:
 
         rgb, rest = _split_rgb(image)
         result, out_frac = _cube.sample(cube, rgb, interpolation, above_domain)
+        blend_info = None
+        if lut_file_b and lut_file_b != "none":
+            path_b = _resolve_lut(lut_file_b, _LUT_EXTS)
+            result_b, out_frac_b = _cube.sample(_cube.load_cube(path_b), rgb, interpolation, above_domain)
+            result = blend_lut_results(result, result_b, float(blend_factor), blend_mode)
+            out_frac = max(out_frac, out_frac_b)
+            blend_info = {"lut_b": os.path.basename(path_b), "blend_factor": float(blend_factor),
+                          "blend_mode": blend_mode}
         out = _join_rgb(_mix(rgb, result, float(mix)), rest)
 
         info = {
@@ -682,6 +728,8 @@ class LUTApply:
             "input_range": [float(rgb.min()), float(rgb.max())],
             "output_range": [float(out[..., :3].min()), float(out[..., :3].max())],
         }
+        if blend_info:
+            info.update(blend_info)
         if out_frac > 0.0 and above_domain == "clamp":
             info["warning"] = (
                 f"{out_frac * 100:.2f}% of pixels fell outside the LUT domain and were "

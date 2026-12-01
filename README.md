@@ -327,6 +327,17 @@ Ported from radiance (GPL-3.0), ComfyUI-ER-VFX-Nodepack (MIT) and ComfyUI_Detona
 - **Lens Blur**: disc or N-blade bokeh with optional colour fringe.
 - **Grain**: generate film / digital / organic / halftone grain with a fixed seed (use Grain Match to copy a plate's grain).
 
+## Grading and colour files (2026-12-02)
+
+Ported from radiance (GPL-3.0), NKD-Basic-Tools (GPL-3.0) and ComfyUI_Detonate (MIT); each one was checked against its original.
+
+- **CDL Read / CDL Write**: read and write ASC CDL files (.cdl / .cc / .ccc). CDL Read's slope / offset / power / saturation outputs wire straight into OCIO CDL Transform. Writes go only into ComfyUI's output folder.
+- **Gradient Map**: map luminance through a colour ramp.
+- **Color Warp**: hue / saturation / lightness shifts, or a full colour mesh via `mesh_json`; can save the result as a .cube LUT in the output folder.
+- **Bit-Depth Degrade**: quantise to a lower bit depth with none / triangular / Floyd-Steinberg dither and a fixed `seed`.
+- **LUT Apply** gained `lut_file_b`, `blend_factor` and `blend_mode` (Linear / Luminosity / Saturation / Hue) to blend two LUTs. With `lut_file_b` = none the output is unchanged.
+- **Hue Correct** gained HSV controls (`hsv_hue`, `hsv_saturation`, `hsv_value`, `hsv_range`, `hsv_softness`, `hsv_preserve_luminance`). At their defaults the output is unchanged; changing value clips V to 1, so it is not HDR-safe.
+
 ## Example workflow
 
 `example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).

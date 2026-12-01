@@ -180,6 +180,72 @@ class SoftClip:
         return (join_rgb_alpha(out, a, extra),)
 
 
+# PORTED FROM: ComfyUI_Detonate (third_party/ComfyUI_Detonate) by ComfyUI_Detonate Contributors
+# Ported from ComfyUI_Detonate (MIT, https://github.com/aTanguay/ComfyUI_Detonate), file nodes/color/huesatval.py
+# (DetonateHueSatVal), used as the HSV controls of HueCorrect. MIT notice kept in NOTICE.md. The HSV->RGB case table
+# is written with torch.where instead of masked assignment; checked in tests/test_l9400_batch_c.py.
+HSV_RANGES = ("all", "reds", "yellows", "greens", "cyans", "blues", "magentas")
+_HSV_CENTERS = {"reds": 0.0, "yellows": 1 / 6, "greens": 2 / 6, "cyans": 3 / 6, "blues": 4 / 6, "magentas": 5 / 6}
+
+
+def _rgb_to_hsv(rgb):
+    mx, idx = torch.max(rgb, dim=-1, keepdim=True)
+    mn = torch.min(rgb, dim=-1, keepdim=True)[0]
+    d = mx - mn
+    r, g, b = rgb[..., 0:1], rgb[..., 1:2], rgb[..., 2:3]
+    ok = d > 1e-7
+    sd = torch.where(ok, d, torch.ones_like(d))
+    h = torch.zeros_like(mx)
+    h = torch.where(ok & (idx == 0), ((g - b) / sd) % 6.0, h)
+    h = torch.where(ok & (idx == 1), (b - r) / sd + 2.0, h)
+    h = torch.where(ok & (idx == 2), (r - g) / sd + 4.0, h)
+    s = torch.where(mx > 1e-7, d / torch.where(mx > 1e-7, mx, torch.ones_like(mx)), torch.zeros_like(mx))
+    return torch.cat([h / 6.0, s, mx], dim=-1)
+
+
+def _hsv_to_rgb(hsv):
+    h = hsv[..., 0:1] * 6.0
+    s, v = hsv[..., 1:2], hsv[..., 2:3]
+    i = torch.floor(h)
+    f = h - i
+    i = i.long() % 6
+    p, q, t = v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f))
+    table = [(v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q)]
+    out = [torch.zeros_like(v) for _ in range(3)]
+    for k, trip in enumerate(table):
+        sel = i == k
+        out = [torch.where(sel, c, o) for c, o in zip(trip, out)]
+    return torch.cat(out, dim=-1)
+
+
+def hue_sat_val(rgb, hue, saturation, value, hue_range="all", softness=0.3, preserve_luminance=False):
+    """Detonate HueSatVal on an RGB tensor [..., 3]."""
+    if hue == 0.0 and saturation == 0.0 and value == 0.0:
+        return rgb
+    if preserve_luminance:
+        orig_l = rgb[..., 0:1] * 0.2126 + rgb[..., 1:2] * 0.7152 + rgb[..., 2:3] * 0.0722
+    hsv = _rgb_to_hsv(rgb)
+    hh, ss, vv = hsv[..., 0:1], hsv[..., 1:2], hsv[..., 2:3]
+    if hue_range in _HSV_CENTERS:
+        dist = torch.abs(hh - _HSV_CENTERS[hue_range])
+        dist = torch.minimum(dist, 1.0 - dist)
+        inner, outer = (1 / 6) * (1.0 - softness), (1 / 6) * (1.0 + softness)
+        m = 1.0 - torch.clamp((dist - inner) / (outer - inner + 1e-7), 0.0, 1.0)
+    else:
+        m = torch.ones_like(hh)
+    if hue != 0.0:
+        hh = (hh + (hue / 360.0) * m) % 1.0
+    if saturation != 0.0:
+        ss = torch.clamp(ss * (1.0 + m * saturation), 0.0, 1.0)
+    if value != 0.0:
+        vv = torch.clamp(vv * (1.0 + m * value), 0.0, 1.0)
+    out = _hsv_to_rgb(torch.cat([hh, ss, vv], dim=-1))
+    if preserve_luminance and (saturation != 0.0 or hue != 0.0):
+        new_l = out[..., 0:1] * 0.2126 + out[..., 1:2] * 0.7152 + out[..., 2:3] * 0.0722
+        out = torch.clamp(out * (orig_l / (new_l + 1e-7)), 0.0, 1.0)
+    return out
+
+
 class HueCorrect:
     DESCRIPTION = ("Nuke HueCorrect: six hue buckets (red/yellow/green/cyan/blue/magenta) "
                    "each drive a gain on either saturation or luminance. Weights are "
@@ -214,26 +280,50 @@ class HueCorrect:
                 "mix": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,
                                   "tooltip": "Dissolve the hue correction back toward the original image. Raising it increases the effect; 0 bypasses."}),
             },
-            "optional": {"mask": ("MASK", {"tooltip": "Optional mask controlling where the hue correction is applied."})},
+            "optional": {
+                "mask": ("MASK", {"tooltip": "Optional mask controlling where the hue correction is applied."}),
+                # L9.400 batch C: HSV controls ported from Detonate HueSatVal (MIT). All 0 = off (unchanged output).
+                "hsv_hue": ("FLOAT", {"default": 0.0, "min": -180.0, "max": 180.0, "step": 1.0,
+                            "tooltip": "HSV hue rotation in degrees, applied after the bucket gains. 0 = off."}),
+                "hsv_saturation": ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.01,
+                                   "tooltip": "HSV saturation: -1 = grey, 0 = off, +1 = double (clipped to 1)."}),
+                "hsv_value": ("FLOAT", {"default": 0.0, "min": -1.0, "max": 1.0, "step": 0.01,
+                              "tooltip": "HSV value: -1 = black, 0 = off, +1 = double. Clips V to 1 (not HDR safe)."}),
+                "hsv_range": (list(HSV_RANGES), {"default": "all",
+                              "tooltip": "Limit the HSV controls to one 60-degree hue range."}),
+                "hsv_softness": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 1.0, "step": 0.01,
+                                 "tooltip": "Feather of the hue range selection."}),
+                "hsv_preserve_luminance": ("BOOLEAN", {"default": False,
+                                           "tooltip": "Restore the Rec.709 luminance after hue/saturation changes."}),
+            },
         }
 
-    def execute(self, image, target, red, yellow, green, cyan, blue, magenta, mix, mask=None):
+    def execute(self, image, target, red, yellow, green, cyan, blue, magenta, mix, mask=None,
+                hsv_hue=0.0, hsv_saturation=0.0, hsv_value=0.0, hsv_range="all", hsv_softness=0.3,
+                hsv_preserve_luminance=False):
         require_image(image)
         rgb, a, extra = split_rgb_alpha(image)
         gains = [float(red), float(yellow), float(green),
                  float(cyan), float(blue), float(magenta)]
-        if all(g == 1.0 for g in gains) or float(mix) == 0.0:
+        hsv_on = bool(hsv_hue or hsv_saturation or hsv_value)
+        if (all(g == 1.0 for g in gains) and not hsv_on) or float(mix) == 0.0:
             return (join_rgb_alpha(rgb, a, extra),)
 
-        w = hue_bucket_weights(hue_degrees(rgb))               # [B,H,W,6]
-        gv = torch.tensor(gains, device=rgb.device, dtype=rgb.dtype)
-        gain = (w * gv).sum(dim=-1, keepdim=True)              # [B,H,W,1]
-
-        if target == "saturation":
-            l = luma(rgb).unsqueeze(-1)
-            out = l + (rgb - l) * gain
+        if all(g == 1.0 for g in gains):
+            out = rgb
         else:
-            out = rgb * gain
+            w = hue_bucket_weights(hue_degrees(rgb))               # [B,H,W,6]
+            gv = torch.tensor(gains, device=rgb.device, dtype=rgb.dtype)
+            gain = (w * gv).sum(dim=-1, keepdim=True)              # [B,H,W,1]
+
+            if target == "saturation":
+                l = luma(rgb).unsqueeze(-1)
+                out = l + (rgb - l) * gain
+            else:
+                out = rgb * gain
+        if hsv_on:
+            out = hue_sat_val(out, float(hsv_hue), float(hsv_saturation), float(hsv_value), hsv_range,
+                              float(hsv_softness), bool(hsv_preserve_luminance))
 
         f = float(mix)
         if f < 1.0:
