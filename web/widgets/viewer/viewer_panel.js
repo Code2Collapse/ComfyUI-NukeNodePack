@@ -101,6 +101,16 @@ function shade(src, dst, channel, gain, gamma) {
   }
 }
 
+// Aspect fit + its inverse: the same maths as viewer_pro_core.js fit() / toImage() (tested there, under node); kept
+// local because panel widgets may import only app.js and c2c_ui (tests/test_widget_rules.py).
+function fit(boxW, boxH, imgW, imgH) {
+  const s = Math.min(boxW / imgW, boxH / imgH);
+  return { scale: s, x: (boxW - imgW * s) / 2, y: (boxH - imgH * s) / 2 };
+}
+function toImage(v, px, py) {
+  return [(px - v.x) / v.scale, (py - v.y) / v.scale];
+}
+
 function setupCanvas(canvas, cssW, cssH) {
   const scale = canvasBackingScale(cssW, cssH);
   const bw = Math.max(1, Math.round(cssW * scale));
@@ -238,9 +248,19 @@ function attach(node) {
 
     const { w, h, data } = st.src;
     const ctx = setupCanvas(previewCanvas, cssW, cssH);
-    const out = ctx.createImageData(w, h);
+    // shade at source size into an offscreen canvas, then aspect-fit it into the (differently sized) backing store:
+    // putImageData straight into the preview clipped large frames and broke the probe mapping (Neon bug 6)
+    if (!st.off || st.off.width !== w || st.off.height !== h) {
+      st.off = Object.assign(document.createElement("canvas"), { width: w, height: h });
+    }
+    const octx = st.off.getContext("2d");
+    const out = octx.createImageData(w, h);
     shade(data, out.data, st.channel, Math.pow(2, st.stops), st.gamma);
-    ctx.putImageData(out, 0, 0);
+    octx.putImageData(out, 0, 0);
+    st.fit = fit(previewCanvas.width, previewCanvas.height, w, h);
+    ctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+    ctx.imageSmoothingEnabled = st.fit.scale < 1;
+    ctx.drawImage(st.off, st.fit.x, st.fit.y, w * st.fit.scale, h * st.fit.scale);
     st.shaded = out.data;
     stageApi.setCanvas(previewCanvas);
     const frameTxt = st.frames.length > 1
@@ -293,9 +313,13 @@ function attach(node) {
 
   previewCanvas.addEventListener("pointermove", (e) => {
     if (!st.src || !st.shaded) return;
+    if (!st.fit) return;
     const r = previewCanvas.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - r.left) / r.width) * st.src.w);
-    const y = Math.floor(((e.clientY - r.top) / r.height) * st.src.h);
+    // CSS px -> backing px -> source px through the same fit the frame was drawn with
+    const bx = (e.clientX - r.left) * (previewCanvas.width / Math.max(1, r.width));
+    const by = (e.clientY - r.top) * (previewCanvas.height / Math.max(1, r.height));
+    const [ix, iy] = toImage(st.fit, bx, by);
+    const x = Math.floor(ix), y = Math.floor(iy);
     if (x < 0 || y < 0 || x >= st.src.w || y >= st.src.h) {
       probeLine.setText("");
       return;

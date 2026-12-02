@@ -17,6 +17,7 @@ import {
   canvasBackingScale,
   installZoomRepaint,
 } from "../../c2c_ui/index.js";
+import * as G from "./roto_geom.js";
 
 const NODE_NAME = "NukeMax_RotoSplineEditor";
 const ST = "_nmRoto";
@@ -24,7 +25,7 @@ const PANEL_MIN = 200;
 const NODE_MIN_W = 380;
 const PREVIEW_H = 140;
 const PREVIEW_MAX_H = 320;
-const HIT_PX = 9;
+const HIT_PX = 9;   // CSS (screen) pixels, whatever the roto canvas size or editor zoom
 
 function chainOnRemoved(node, cleanup) {
   const orig = node.onRemoved;
@@ -55,6 +56,7 @@ function readState(text) {
   if (!text || !String(text).trim()) return emptyState();
   try {
     const data = JSON.parse(text);
+    const cf = Math.floor(+data.currentFrame || 0);
     const frames = Array.isArray(data.frames) ? data.frames : [{ points: [], in: [], out: [], feather: [] }];
     return {
       frames: frames.map((f) => ({
@@ -68,7 +70,8 @@ function readState(text) {
         h: +(data.canvas?.h ?? 512),
         w: +(data.canvas?.w ?? 512),
       },
-      currentFrame: 0,
+      // optional (older saves have none): undo / redo / reload stay on the frame being edited
+      currentFrame: Math.min(Math.max(0, cf), Math.max(0, frames.length - 1)),
     };
   } catch (_e) {
     return emptyState();
@@ -80,6 +83,7 @@ function writeState(state) {
     frames: state.frames,
     closed: state.closed,
     canvas: state.canvas,
+    currentFrame: state.currentFrame || 0,
   });
 }
 
@@ -128,12 +132,12 @@ function setupCanvas(canvas, cssW, cssH) {
   return ctx;
 }
 
-function drawSpline(ctx, state, frameIdx, cssW, cssH, sel, tool) {
+function drawSpline(ctx, state, frameIdx, cssW, cssH, sel, tool, view) {
   const t = plotColours();
   const cw = state.canvas.w || 512;
   const ch = state.canvas.h || 512;
-  const sx = cssW / cw;
-  const sy = cssH / ch;
+  const v = view || G.makeView(cssW, cssH, cw, ch);
+  const S = (p) => G.toScreen(v, p);
 
   ctx.fillStyle = t.well;
   ctx.fillRect(0, 0, cssW, cssH);
@@ -168,36 +172,26 @@ function drawSpline(ctx, state, frameIdx, cssW, cssH, sel, tool) {
   ctx.beginPath();
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
-    const px = p[0] * sx;
-    const py = p[1] * sy;
+    const [px, py] = S(p);
     if (i === 0) ctx.moveTo(px, py);
     else {
       const prev = pts[i - 1];
       const o = f.out[i - 1] || prev;
       const inn = f.in[i] || p;
-      ctx.bezierCurveTo(
-        o[0] * sx, o[1] * sy,
-        inn[0] * sx, inn[1] * sy,
-        px, py,
-      );
+      ctx.bezierCurveTo(...S(o), ...S(inn), px, py);
     }
   }
   if (state.closed && pts.length > 2) {
     const last = pts[pts.length - 1];
     const o = f.out[pts.length - 1] || last;
     const inn = f.in[0] || pts[0];
-    ctx.bezierCurveTo(
-      o[0] * sx, o[1] * sy,
-      inn[0] * sx, inn[1] * sy,
-      pts[0][0] * sx, pts[0][1] * sy,
-    );
+    ctx.bezierCurveTo(...S(o), ...S(inn), ...S(pts[0]));
   }
   ctx.stroke();
 
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
-    const px = p[0] * sx;
-    const py = p[1] * sy;
+    const [px, py] = S(p);
     const isSel = i === sel;
     ctx.fillStyle = isSel ? t.warn : t.accent;
     ctx.beginPath();
@@ -210,14 +204,14 @@ function drawSpline(ctx, state, frameIdx, cssW, cssH, sel, tool) {
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(px, py);
-      ctx.lineTo(inn[0] * sx, inn[1] * sy);
+      ctx.lineTo(...S(inn));
       ctx.moveTo(px, py);
-      ctx.lineTo(out[0] * sx, out[1] * sy);
+      ctx.lineTo(...S(out));
       ctx.stroke();
       ctx.fillStyle = t.warn;
       for (const h of [inn, out]) {
         ctx.beginPath();
-        ctx.arc(h[0] * sx, h[1] * sy, 3, 0, Math.PI * 2);
+        ctx.arc(...S(h), 4, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -231,27 +225,6 @@ function readoutText(state, frameIdx) {
   const n = f.points.length;
   const closed = state.closed ? "closed" : "open";
   return n ? `${n} point${n === 1 ? "" : "s"} · ${closed}` : `0 points · ${closed}`;
-}
-
-function canvasToModel(canvas, state, ev) {
-  const r = canvas.getBoundingClientRect();
-  const cw = state.canvas.w || 512;
-  const ch = state.canvas.h || 512;
-  const x = ((ev.clientX - r.left) / r.width) * cw;
-  const y = ((ev.clientY - r.top) / r.height) * ch;
-  return { x, y, sx: cw / r.width, sy: ch / r.height, cssW: r.width, cssH: r.height };
-}
-
-function hitTest(state, frameIdx, canvas, ev) {
-  const f = frameOf(state, frameIdx);
-  const { x, y, cssW, cssH } = canvasToModel(canvas, state, ev);
-  let best = -1;
-  let bestD = HIT_PX * HIT_PX;
-  f.points.forEach((p, i) => {
-    const d = (p[0] - x) ** 2 + (p[1] - y) ** 2;
-    if (d < bestD) { bestD = d; best = i; }
-  });
-  return { idx: best, x, y, cssW, cssH };
 }
 
 function syncToWidget(node, state) {
@@ -330,6 +303,9 @@ function openRotoEditor(node, st) {
   let sel = -1;
   let tool = "select";
   let drag = null;
+  let zoom = 1, panX = 0, panY = 0;   // editor view; screen = model * base * zoom + pan
+  let view = null;                    // the transform the last repaint drew with
+  let spaceDown = false;
   const undoStack = [];
   const redoStack = [];
   let shell = null;
@@ -346,6 +322,10 @@ function openRotoEditor(node, st) {
   const editCanvas = document.createElement("canvas");
   editCanvas.style.cssText = "display:block;max-width:100%;max-height:100%;cursor:crosshair;touch-action:none;";
   centre.appendChild(editCanvas);
+  // Nodes 2.0 routes the wheel only to a [data-capture-wheel] element that contains the focused element
+  centre.setAttribute("data-capture-wheel", "true");
+  centre.tabIndex = -1;
+  centre.style.outline = "none";
 
   const frameLabel = statusLine();
   const closedLine = statusLine();
@@ -401,8 +381,10 @@ function openRotoEditor(node, st) {
     const cssW = Math.max(320, centre.clientWidth || 640);
     const cssH = Math.max(240, centre.clientHeight || 480);
     const ctx = setupCanvas(editCanvas, cssW, cssH);
-    const info = drawSpline(ctx, work, frame, cssW, cssH, sel, tool);
-    frameLabel.setText(`frame ${frame + 1} / ${work.frames.length} · ${readoutText(work, frame)}`);
+    view = G.makeView(cssW, cssH, work.canvas.w, work.canvas.h, zoom, panX, panY);
+    const info = drawSpline(ctx, work, frame, cssW, cssH, sel, tool, view);
+    const zt = zoom === 1 && !panX && !panY ? "" : ` · ${Math.round(zoom * 100)}%`;
+    frameLabel.setText(`frame ${frame + 1} / ${work.frames.length} · ${readoutText(work, frame)}${zt}`);
     if (!info.count) frameLabel.setText("No points — use Add or click the canvas");
     syncFields();
   }
@@ -442,20 +424,18 @@ function openRotoEditor(node, st) {
   ], {
     value: tool,
     columns: 3,
-    onChange: (v) => {
-      tool = v;
-      if (v === "delete" && sel >= 0) {
-        pushUndo(writeState(work));
-        const f = ensureFrameArrays(work, frame);
-        f.points.splice(sel, 1);
-        f.in.splice(sel, 1);
-        f.out.splice(sel, 1);
-        f.feather.splice(sel, 1);
-        sel = -1;
-        repaint();
-      }
-    },
+    // Switching to Delete used to delete the selected point at once; now the
+    // Delete tool deletes the point you click (and the Delete key the selected one).
+    onChange: (v) => { tool = v; repaint(); },
   });
+
+  function deleteSelected() {
+    if (sel < 0) return;
+    pushUndo(writeState(work));
+    G.deletePoint(ensureFrameArrays(work, frame), sel);
+    sel = -1;
+    repaint();
+  }
 
   const navRow = document.createElement("div");
   navRow.style.display = "flex";
@@ -463,6 +443,24 @@ function openRotoEditor(node, st) {
   navRow.append(
     button("‹", { onClick: () => stepFrame(-1) }),
     button("›", { onClick: () => stepFrame(1) }),
+    button("+ frame", {
+      onClick: () => {   // duplicate the current frame after it (Nuke-style: keys start from the last shape)
+        pushUndo(writeState(work));
+        work.frames.splice(frame + 1, 0, cloneState(ensureFrameArrays(work, frame)));
+        stepFrame(1);
+      },
+    }),
+    button("− frame", {
+      onClick: () => {
+        if (work.frames.length < 2) return;
+        pushUndo(writeState(work));
+        work.frames.splice(frame, 1);
+        frame = Math.min(frame, work.frames.length - 1);
+        work.currentFrame = frame;
+        sel = -1;
+        repaint();
+      },
+    }),
   );
 
   const toggleClosed = button(work.closed ? "Closed spline" : "Open spline", {
@@ -496,26 +494,43 @@ function openRotoEditor(node, st) {
     clearFrame,
   );
 
+  const local = (ev) => {
+    const r = editCanvas.getBoundingClientRect();
+    return [ev.clientX - r.left, ev.clientY - r.top];
+  };
+
   const onDown = (ev) => {
     fieldUndoPending = false;
-    const { idx, x, y } = hitTest(work, frame, editCanvas, ev);
+    centre.focus?.({ preventScroll: true });   // wheel capture (Nodes 2.0) + Delete key
+    if (!view) repaint();
+    const [mx, my] = local(ev);
     const f = ensureFrameArrays(work, frame);
 
-    if (ev.button === 2) {
-      if (idx >= 0) {
+    // middle-drag or Space+drag pans the view (Viewer Pro convention)
+    if (ev.button === 1 || (ev.button === 0 && spaceDown)) {
+      drag = { kind: "pan", x: ev.clientX, y: ev.clientY, px: panX, py: panY };
+      editCanvas.setPointerCapture?.(ev.pointerId);
+      editCanvas.style.cursor = "grabbing";
+      ev.preventDefault();
+      return;
+    }
+
+    const hit = G.hitTest(f, view, mx, my, HIT_PX, tool === "select" ? sel : -1);
+
+    if (ev.button === 2 || (ev.button === 0 && tool === "delete")) {
+      if (hit.kind === "point") {
         pushUndo(writeState(work));
-        f.points.splice(idx, 1);
-        f.in.splice(idx, 1);
-        f.out.splice(idx, 1);
-        f.feather.splice(idx, 1);
+        G.deletePoint(f, hit.idx);
         sel = -1;
         repaint();
       }
       ev.preventDefault();
       return;
     }
+    if (ev.button !== 0) return;
 
     if (tool === "add") {
+      const [x, y] = G.toModel(view, mx, my);
       pushUndo(writeState(work));
       f.points.push([x, y]);
       f.in.push([x, y]);
@@ -527,34 +542,97 @@ function openRotoEditor(node, st) {
       return;
     }
 
-    sel = idx;
-    if (idx >= 0) {
-      drag = { kind: "point", snap: writeState(work) };
+    if (hit.kind) {
+      sel = hit.idx;
+      drag = { kind: hit.kind, snap: writeState(work), moved: false };
       editCanvas.setPointerCapture?.(ev.pointerId);
+    } else {
+      // a click on the curve inserts a point there without changing the shape
+      const seg = G.hitSegment(f, work.closed, view, mx, my, HIT_PX);
+      if (seg) {
+        pushUndo(writeState(work));
+        sel = G.splitSegment(f, seg.seg, seg.t);
+        drag = { kind: "point", snap: null, moved: false };
+        editCanvas.setPointerCapture?.(ev.pointerId);
+      } else {
+        sel = -1;
+      }
     }
     repaint();
     ev.preventDefault();
   };
 
   const onMove = (ev) => {
-    if (!drag || sel < 0) return;
-    const { x, y } = hitTest(work, frame, editCanvas, ev);
+    if (!drag) return;
+    if (drag.kind === "pan") {
+      panX = drag.px + (ev.clientX - drag.x);
+      panY = drag.py + (ev.clientY - drag.y);
+      repaint();
+      ev.preventDefault();
+      return;
+    }
+    if (sel < 0 || !view) return;
+    const [mx, my] = local(ev);
+    const [x, y] = G.toModel(view, mx, my);
     const f = ensureFrameArrays(work, frame);
-    const dx = x - f.points[sel][0];
-    const dy = y - f.points[sel][1];
-    f.points[sel][0] = x;
-    f.points[sel][1] = y;
-    if (f.in[sel]) { f.in[sel][0] += dx; f.in[sel][1] += dy; }
-    if (f.out[sel]) { f.out[sel][0] += dx; f.out[sel][1] += dy; }
+    drag.moved = true;
+    if (drag.kind === "in" || drag.kind === "out") {
+      // Alt breaks the tangent (only this handle moves); Shift keeps it horizontal / vertical
+      G.moveHandle(f, sel, drag.kind, x, y, { breakTangent: ev.altKey, constrain: ev.shiftKey });
+    } else {
+      const dx = x - f.points[sel][0];
+      const dy = y - f.points[sel][1];
+      f.points[sel][0] = x;
+      f.points[sel][1] = y;
+      if (f.in[sel]) { f.in[sel][0] += dx; f.in[sel][1] += dy; }
+      if (f.out[sel]) { f.out[sel][0] += dx; f.out[sel][1] += dy; }
+    }
     repaint();
     ev.preventDefault();
   };
 
   const onUp = () => {
     if (!drag) return;
-    if (drag.snap) pushUndo(drag.snap);
+    if (drag.kind === "pan") editCanvas.style.cursor = spaceDown ? "grab" : "crosshair";
+    else if (drag.snap && drag.moved) pushUndo(drag.snap);
     drag = null;
     repaint();
+  };
+
+  const onWheel = (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!view) return;
+    const [mx, my] = local(ev);
+    ({ zoom, panX, panY } = G.zoomAt(zoom, panX, panY, ev.deltaY < 0 ? 1.15 : 1 / 1.15, mx, my));
+    repaint();
+  };
+  const onDblClick = (ev) => {   // double-click empty space: back to fit
+    if (!view) return;
+    const [mx, my] = local(ev);
+    if (G.hitTest(ensureFrameArrays(work, frame), view, mx, my, HIT_PX, sel).kind) return;
+    zoom = 1; panX = 0; panY = 0;
+    repaint();
+  };
+  const onContextMenu = (ev) => ev.preventDefault();   // right-click deletes; no browser menu
+  const typingIn = (t) => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""));
+  const onKeyDown = (ev) => {
+    if (typingIn(ev.target)) return;
+    if (ev.code === "Space") {
+      if (!spaceDown) { spaceDown = true; if (!drag) editCanvas.style.cursor = "grab"; }
+      ev.preventDefault();
+      return;
+    }
+    if ((ev.key === "Delete" || ev.key === "Backspace") && sel >= 0) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      deleteSelected();
+    }
+  };
+  const onKeyUp = (ev) => {
+    if (ev.code !== "Space") return;
+    spaceDown = false;
+    if (!drag) editCanvas.style.cursor = "crosshair";
   };
 
   editCanvas.addEventListener("pointerdown", onDown);
@@ -562,6 +640,12 @@ function openRotoEditor(node, st) {
   editCanvas.addEventListener("pointerup", onUp);
   editCanvas.addEventListener("pointercancel", onUp);
   editCanvas.addEventListener("lostpointercapture", onUp);
+  editCanvas.addEventListener("contextmenu", onContextMenu);
+  editCanvas.addEventListener("dblclick", onDblClick);
+  centre.addEventListener("wheel", onWheel, { passive: false });
+  // the editor is a modal overlay: while it is open its keys belong to it
+  document.addEventListener("keydown", onKeyDown);
+  document.addEventListener("keyup", onKeyUp);
 
   let resizeObs = null;
   if (typeof ResizeObserver !== "undefined") {
@@ -575,8 +659,10 @@ function openRotoEditor(node, st) {
     right: rightBody,
     centre,
     hints: [
-      "Add tool: click to place points",
-      "Right-click removes the nearest point",
+      "Add tool: click to place points · click the curve to insert one",
+      "Drag a handle: Alt breaks the tangent, Shift keeps it straight",
+      "Right-click or Delete removes a point",
+      "Wheel zoom · middle- or Space-drag pan · double-click fits",
       "Ctrl+Z undo",
     ],
     onUndo: () => {
@@ -611,6 +697,11 @@ function openRotoEditor(node, st) {
       editCanvas.removeEventListener("pointerup", onUp);
       editCanvas.removeEventListener("pointercancel", onUp);
       editCanvas.removeEventListener("lostpointercapture", onUp);
+      editCanvas.removeEventListener("contextmenu", onContextMenu);
+      editCanvas.removeEventListener("dblclick", onDblClick);
+      centre.removeEventListener("wheel", onWheel);
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keyup", onKeyUp);
       try { resizeObs?.disconnect(); } catch (_e) { /* ignore */ }
       shell = null;
     },

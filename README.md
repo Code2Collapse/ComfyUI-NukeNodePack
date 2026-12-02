@@ -360,6 +360,13 @@ The new inputs on existing nodes leave saved workflows' output unchanged at thei
 - **Color Correct** gained shadows / midtones / highlights rows (saturation, contrast, gamma, gain, offset) with `shadows_end` and `highlights_start`; defaults leave the output unchanged.
 - **Glow** threshold now goes up to 1000 for HDR plates (it was capped at 1.0, and values near 1 over-amplified the glow).
 
+## Roto editor, viewers and shortcuts (2026-12-02)
+
+- **Roto editor**: drag the bezier tangent handles (Alt breaks the symmetry, Shift keeps them straight); click a segment to insert a point without changing the curve; the Delete tool, Delete / Backspace and right-click delete points; wheel zooms at the cursor, middle-drag or Space-drag pans, double-click fits; + / − frame buttons; undo stays on the current frame. Frames may have different point counts.
+- **Viewer Pro**: keys while the picture has focus - R / G / B / A / L channels (press again for full colour), Space play, Left / Right step, F fit, H 1:1, comma / period exposure ±0.25 stops, slash resets exposure / gamma / gain; drag the wipe line directly in split compare.
+- **Viewer**: large frames fit the panel and the pixel probe reads the right coordinates.
+- **NkScript copy / paste** (Ctrl+Shift+C / V) no longer fires while typing in a text field.
+
 ## Example workflow
 
 `example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).

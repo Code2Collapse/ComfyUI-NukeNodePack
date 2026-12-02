@@ -22,6 +22,84 @@ from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
 
 
+
+def _xy_list(v, what: str, idx: int) -> list:
+    if not isinstance(v, (list, tuple)):
+        raise ValueError(f"Roto spline: frame {idx + 1} '{what}' must be a list of [x, y] pairs.")
+    out = []
+    for p in v:
+        if not isinstance(p, (list, tuple)) or len(p) < 2:
+            raise ValueError(f"Roto spline: frame {idx + 1} '{what}' has an entry that is not an [x, y] pair: {p!r}.")
+        try:
+            out.append([float(p[0]), float(p[1])])
+        except (TypeError, ValueError):
+            raise ValueError(f"Roto spline: frame {idx + 1} '{what}' has a non-numeric coordinate: {p!r}.") from None
+    return out
+
+
+def _parse_roto_frame(f, idx: int):
+    """One editor frame -> (points, in, out, feather) as plain lists."""
+    if not isinstance(f, dict):
+        raise ValueError(f"Roto spline: frame {idx + 1} is not an object with 'points'.")
+    pts = _xy_list(f.get("points", []), "points", idx)
+    n = len(pts)
+    a_in = _xy_list(f["in"], "in", idx) if "in" in f else [list(p) for p in pts]
+    a_out = _xy_list(f["out"], "out", idx) if "out" in f else [list(p) for p in pts]
+    for name, h in (("in", a_in), ("out", a_out)):
+        if len(h) != n:
+            raise ValueError(
+                f"Roto spline: frame {idx + 1} has {n} points but {len(h)} '{name}' handles; "
+                "re-open the roto editor and save to repair it.")
+    fe = f.get("feather", [0.0] * n)
+    try:
+        fe = [float(v) for v in fe]
+    except (TypeError, ValueError):
+        raise ValueError(f"Roto spline: frame {idx + 1} 'feather' must be a list of numbers.") from None
+    fe = (fe + [0.0] * n)[:n]   # the editor keeps these aligned; tolerate a short list
+    return pts, a_in, a_out, fe
+
+
+def _pad_roto_frame(pts, a_in, a_out, fe, n_target: int, closed: bool):
+    """Insert points until the frame has n_target points without changing its curve."""
+    pts = [list(p) for p in pts]
+    a_in = [list(p) for p in a_in]
+    a_out = [list(p) for p in a_out]
+    fe = list(fe)
+    if not pts:
+        # an empty frame covers nothing: park degenerate points far off-canvas
+        far = [-1.0e6, -1.0e6]
+        return ([list(far) for _ in range(n_target)], [list(far) for _ in range(n_target)],
+                [list(far) for _ in range(n_target)], [0.0] * n_target)
+
+    def lerp(a, b, t):
+        return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+
+    while len(pts) < n_target:
+        n = len(pts)
+        nseg = n if (closed and n > 2) else n - 1
+        if nseg <= 0:   # a single point: duplicate it (the shape stays one point)
+            pts.append(list(pts[0])); a_in.append(list(a_in[0])); a_out.append(list(a_out[0])); fe.append(fe[0])
+            continue
+        best, best_len = 0, -1.0
+        for i in range(nseg):   # split the longest segment (control-polygon length)
+            j = (i + 1) % n
+            c = (pts[i], a_out[i], a_in[j], pts[j])
+            ln = sum(math.dist(c[k], c[k + 1]) for k in range(3))
+            if ln > best_len:
+                best, best_len = i, ln
+        i = best
+        j = (i + 1) % n
+        p0, p1, p2, p3 = pts[i], a_out[i], a_in[j], pts[j]
+        a, b, c = lerp(p0, p1, 0.5), lerp(p1, p2, 0.5), lerp(p2, p3, 0.5)
+        d, e = lerp(a, b, 0.5), lerp(b, c, 0.5)
+        m = lerp(d, e, 0.5)
+        a_out[i] = a
+        a_in[j] = c
+        pts.insert(i + 1, m); a_in.insert(i + 1, d); a_out.insert(i + 1, e)
+        fe.insert(i + 1, 0.5 * (fe[i] + fe[j]))
+    return pts, a_in, a_out, fe
+
+
 # ---------------- Roto Spline Editor (interactive) ----------------
 
 @resilient
@@ -77,23 +155,28 @@ class RotoSplineEditor:
             r = min(H, W) * 0.25
             pts = torch.tensor([[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + r], [cx - r, cy + r]])
             return (RotoShape.from_polygon(pts, (H, W), feather=0.0, closed=closed),)
-        T = len(frames)
-        N = len(frames[0]["points"])
+        # Frames may hold DIFFERENT point counts (the editor lets you add or
+        # delete points on one frame only). ROTO_SHAPE is a (T,N,2) tensor, so
+        # shorter frames are brought up to the longest one by de Casteljau
+        # splits of their own longest segments: the inserted points lie ON the
+        # curve and the curve is unchanged, so each frame rasterizes from its
+        # own shape. Frames that already share N are not touched (old saves
+        # load and render exactly as before).
+        parsed = [_parse_roto_frame(f, i) for i, f in enumerate(frames)]
+        T = len(parsed)
+        N = max(len(p[0]) for p in parsed)
         pts = torch.zeros(T, N, 2)
         hin = torch.zeros(T, N, 2)
         hout = torch.zeros(T, N, 2)
         feather = torch.zeros(T, N)
-        for i, f in enumerate(frames):
-            # .reshape(-1, 2) matters when a frame has NO points: torch.tensor([])
-            # is shape (0,), and assigning it into the (0,2) slot raised
-            # "expanded size of the tensor (2) must match the existing size (0)".
-            # A cleared shape is legitimate editor state - the renderer returns an
-            # empty mask for it - so this must not crash.
-            pts[i] = torch.tensor(f["points"], dtype=torch.float32).reshape(-1, 2)
-            hin[i] = torch.tensor(f.get("in", f["points"]), dtype=torch.float32).reshape(-1, 2)
-            hout[i] = torch.tensor(f.get("out", f["points"]), dtype=torch.float32).reshape(-1, 2)
-            fe = f.get("feather", [0.0] * N)
-            feather[i] = torch.tensor(fe, dtype=torch.float32)
+        for i, (p, a_in, a_out, fe) in enumerate(parsed):
+            if len(p) != N:
+                p, a_in, a_out, fe = _pad_roto_frame(p, a_in, a_out, fe, N, closed)
+            if N:
+                pts[i] = torch.tensor(p, dtype=torch.float32).reshape(-1, 2)
+                hin[i] = torch.tensor(a_in, dtype=torch.float32).reshape(-1, 2)
+                hout[i] = torch.tensor(a_out, dtype=torch.float32).reshape(-1, 2)
+                feather[i] = torch.tensor(fe, dtype=torch.float32)
         return (RotoShape(points=pts, handles_in=hin, handles_out=hout, feather=feather,
                           canvas_h=H, canvas_w=W, closed=closed),)
 

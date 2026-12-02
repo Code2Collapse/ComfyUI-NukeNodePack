@@ -13,7 +13,7 @@ import { cssVar } from "../_nukemax_theme.js";
 import {
     CHANNELS, FALSE_BANDS, LRU, actual, defaults, difference, fit, fmt, halfToFloat, heatmap, measure, overlays,
     renderView, timecode, toImage,
-    vectorscope, waveform, zoomAt,
+    vectorscope, waveform, zoomAt, viewerKeyAction, toggleChannel, wipeFromX, nearWipe,
 } from "./viewer_pro_core.js";
 
 const TYPE = "NukeMax_ViewerPro";
@@ -135,12 +135,12 @@ class ViewerPro {
         for (const ev of ["pointerdown", "wheel", "dblclick", "keydown"]) root.addEventListener(ev, (e) => e.stopPropagation());
         // row 1: view geometry + channels
         const r1 = el("div", "nmvp-row");
-        r1.append(btn("Fit", "Fit the frame (double-click the view)", () => this.fitView()),
-            btn("1:1", "100%: one source pixel per screen pixel", () => this.actualView()),
+        r1.append(btn("Fit", "Fit the frame (F, or double-click the view)", () => this.fitView()),
+            btn("1:1", "100%: one source pixel per screen pixel (H)", () => this.actualView()),
             btn("−", "Zoom out", () => this.zoomBy(1 / 1.25)), btn("+", "Zoom in", () => this.zoomBy(1.25)));
         this.chBtns = {};
         for (const c of CHANNELS) {
-            const b = btn(c === "luma" ? "L" : c.toUpperCase(), `Show ${c === "rgb" ? "colour" : c}`, () => this.setO({ channel: c }));
+            const b = btn(c === "luma" ? "L" : c.toUpperCase(), `Show ${c === "rgb" ? "colour" : c}${c === "rgb" ? "" : ` (key ${c === "luma" ? "L" : c.toUpperCase()}; again = colour)`}`, () => this.setO({ channel: c }));
             this.chBtns[c] = b;
             r1.append(b);
         }
@@ -257,7 +257,10 @@ class ViewerPro {
         this.insp.append(inspWrap);
         this.insp.addEventListener("toggle", () => this.node.setDirtyCanvas?.(true, true));
         root.append(r1, rt, rc, r2, r2b, view, this.legend, this.scopeBox, r3, r4, r5, r6, this.insp);
-        new ResizeObserver(() => this.redraw()).observe(view);
+        // every observer is kept so onRemoved / a rebuild can disconnect it (they leaked per node: Neon bug 5)
+        this.disconnectObservers();
+        const observe = (fn, target) => { const ro = new ResizeObserver(fn); ro.observe(target); this.observers.push(ro); };
+        observe(() => this.redraw(), view);
         // Nodes 2.0 gives the widget container its min height but no explicit height, so height:100% resolved to the
         // content and left the rest empty under the panel: follow the container's real height instead
         const follow = () => {
@@ -266,14 +269,48 @@ class ViewerPro {
             const h = par.clientHeight;
             if (h > 0 && Math.abs(root.offsetHeight - h) > 2) root.style.height = `${h}px`;
         };
-        new ResizeObserver(follow).observe(root);
-        requestAnimationFrame(() => { if (root.parentElement) new ResizeObserver(follow).observe(root.parentElement); follow(); });
+        observe(follow, root);
+        requestAnimationFrame(() => { if (this.dead) return; if (root.parentElement) observe(follow, root.parentElement); follow(); });
         this.paint();
+    }
+
+    disconnectObservers() {
+        for (const ro of this.observers || []) ro.disconnect();
+        this.observers = [];
+    }
+
+    destroy() {
+        this.dead = true;
+        this.stop();
+        clearInterval(this.blinkTimer);
+        this.disconnectObservers();
+    }
+
+    /** The wipe line's image rectangle [x0, width] on screen, or null when the split view is not shown. */
+    wipeRect() {
+        if (this.shownMode !== "split" || !this.view || !this.idx) return null;
+        return [this.view.x, this.idx.a.proxy[0] * this.view.scale];
+    }
+
+    onKey(e) {
+        const act = viewerKeyAction(e);
+        if (!act) return;
+        e.preventDefault();
+        const [kind, arg] = act;
+        if (kind === "channel") this.setO({ channel: toggleChannel(this.o.channel, arg) });
+        else if (kind === "play") this.togglePlay();
+        else if (kind === "step") { this.stop(); this.step(arg); }
+        else if (kind === "fit") this.fitView();
+        else if (kind === "actual") this.actualView();
+        else if (kind === "exposure") this.setO({ exposure: Math.min(10, Math.max(-10, (this.o.exposure || 0) + arg)) });
+        else if (kind === "reset") this.setO({ exposure: 0, gamma: 1, gain: 1 });
     }
 
     wireView() {
         const v = this.viewEl;
         let drag = null;
+        // scoped to the view (focusable, focused on hover / click); the root already stops keydown reaching the graph
+        v.addEventListener("keydown", (e) => this.onKey(e));
         v.addEventListener("wheel", (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -283,12 +320,24 @@ class ViewerPro {
         v.addEventListener("pointerdown", (e) => {
             e.stopPropagation();
             v.focus({ preventScroll: true });
+            const wr = this.wipeRect(), r0 = v.getBoundingClientRect();
+            if (wr && nearWipe(e.clientX - r0.left, wr[0], wr[1], this.o.wipe ?? 0.5)) {
+                drag = { wipe: true };                                  // grab the split line itself (Neon item 2)
+                v.setPointerCapture?.(e.pointerId);
+                return;
+            }
             drag = { x: e.clientX, y: e.clientY, moved: false, vx: this.view?.x, vy: this.view?.y, region: e.shiftKey };
             if (!e.shiftKey) this.regionEl.style.display = "none";           // a plain click clears the region box
             v.setPointerCapture?.(e.pointerId);
         });
         v.addEventListener("pointermove", (e) => {
             const r = v.getBoundingClientRect();
+            const wr = this.wipeRect();
+            if (drag?.wipe) {
+                if (wr) { this.o.wipe = wipeFromX(e.clientX - r.left, wr[0], wr[1]); this.save(); this.redraw(); this.sWipe.show(); }
+                return;
+            }
+            v.style.cursor = wr && nearWipe(e.clientX - r.left, wr[0], wr[1], this.o.wipe ?? 0.5) ? "ew-resize" : "";
             if (drag && this.view) {
                 const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
                 if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
@@ -305,6 +354,7 @@ class ViewerPro {
         });
         v.addEventListener("pointerup", (e) => {
             const r = v.getBoundingClientRect();
+            if (drag?.wipe) { drag = null; return; }
             if (drag && drag.region && drag.moved) {
                 this.sampleRegion(drag.x - r.left, drag.y - r.top, e.clientX - r.left, e.clientY - r.top);
             } else if (drag && !drag.moved) this.sampleAt(e.clientX - r.left, e.clientY - r.top);
@@ -728,6 +778,6 @@ app.registerExtension({
         const pw = node.widgets?.find((x) => x.name === "apply_view_adjustment");
         if (pw) { const cb = pw.callback; pw.callback = function () { const r = cb?.apply(this, arguments); vp.paint(); return r; }; }
         const rem = node.onRemoved;
-        node.onRemoved = function () { vp.stop(); clearInterval(vp.blinkTimer); return rem?.apply(this, arguments); };
+        node.onRemoved = function () { vp.destroy(); return rem?.apply(this, arguments); };
     },
 });

@@ -12,6 +12,7 @@
 // graph state and applies the result.
 
 import { app } from "../../../../scripts/app.js";
+import { isTextTarget } from "../viewer/viewer_pro_core.js";
 
 function _toast(msg, type = "info") {
     try {
@@ -180,8 +181,18 @@ async function _paste() {
     _toast(`Pasted ${parsed.nodes.length} node(s)`, "success");
 }
 
+// Act only when the graph has focus (the page body, the LiteGraph canvas or a node on it): never while typing in a
+// text field, and never inside a dialog / side panel (Neon bug 7). The Ctrl+Shift+C / V binding itself is unchanged.
+function graphHasFocus(t) {
+    if (isTextTarget(t)) return false;
+    if (!t || t === document.body || t === document.documentElement || t === document) return true;
+    if (String(t.tagName).toUpperCase() === "CANVAS") return true;
+    return !!t.closest?.(".graph-canvas-container, .lg-node, [data-node-id]");
+}
+
 window.addEventListener("keydown", (ev) => {
     if (!ev.ctrlKey || !ev.shiftKey) return;
+    if (!graphHasFocus(ev.target)) return;
     const k = ev.key.toLowerCase();
     if (k === "c") { ev.preventDefault(); _copy(); }
     else if (k === "v") { ev.preventDefault(); _paste(); }

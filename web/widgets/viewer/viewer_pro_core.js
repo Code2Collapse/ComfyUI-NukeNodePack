@@ -381,3 +381,44 @@ export function split(aBuf, bBuf, w, h, at, out) {
     }
     return dst;
 }
+
+// ---- keyboard + wipe handle (Neon plan item 2) ---------------------------------------------------------------------
+/** True when a key event's target is a text field: shortcuts must never fire while the user types. */
+export function isTextTarget(t) {
+    if (!t) return false;
+    if (t.isContentEditable) return true;
+    const tag = String(t.tagName || "").toUpperCase();
+    if (tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (tag !== "INPUT") return false;
+    // buttons / checkboxes / range sliders take no text; every other input type does
+    return !/^(button|checkbox|radio|range|color|file|image|reset|submit)$/i.test(String(t.type || "text"));
+}
+
+const VIEW_KEYS = {
+    r: ["channel", "r"], g: ["channel", "g"], b: ["channel", "b"], a: ["channel", "a"], l: ["channel", "luma"],
+    " ": ["play"], arrowleft: ["step", -1], arrowright: ["step", 1], f: ["fit"], h: ["actual"],
+    ",": ["exposure", -0.25], ".": ["exposure", 0.25], "/": ["reset"],
+};
+
+/** Viewer Pro key -> [action, arg] or null. Plain keys only (no Ctrl / Alt / Meta), never inside a text field. */
+export function viewerKeyAction(ev) {
+    if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey || (ev.repeat && ev.key === " ")) return null;   // held Space must not flicker play
+    if (isTextTarget(ev.target)) return null;
+    return VIEW_KEYS[String(ev.key || "").toLowerCase()] || null;
+}
+
+/** Channel toggle as in Nuke: pressing the shown channel's key again returns to RGB. */
+export function toggleChannel(current, wanted) {
+    return current === wanted ? "rgb" : wanted;
+}
+
+/** Wipe position (0..1) for a screen x over the drawn image rectangle [x0, x0 + width]. */
+export function wipeFromX(px, x0, width) {
+    if (!(width > 0)) return 0.5;
+    return Math.min(1, Math.max(0, (px - x0) / width));
+}
+
+/** Is screen x within ``tol`` px of the wipe line? */
+export function nearWipe(px, x0, width, wipe, tol = 6) {
+    return Math.abs(px - (x0 + width * wipe)) <= tol;
+}
