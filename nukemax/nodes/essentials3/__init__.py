@@ -379,8 +379,15 @@ class ContactSheet:
             "tile_scale": ("FLOAT", {"default": 1.0, "min": 0.05, "max": 1.0, "step": 0.05,
                                      "tooltip": "Scale of each tile. Lower it for long clips: the sheet holds as many "
                                                 "pixels as the whole clip."}),
+            # L9.400 batch E, appended (empty = unchanged): wedge labels, the backend idea of ER Wedge Preview
+            # (its gallery is front-end only; no upstream code is used).
+            "labels": ("STRING", {"default": "", "multiline": True,
+                       "tooltip": "Wedge labels, one line per tile in batch order (e.g. 'cfg 4.0 / seed 1'). "
+                                  "Drawn on a dark band at the bottom of each tile. Empty = no labels."}),
+            "title": ("STRING", {"default": "",
+                      "tooltip": "Optional title drawn in a band above the sheet. Empty = no band."}),
         }}
-    def execute(self, image, columns, gap, tile_scale=1.0):
+    def execute(self, image, columns, gap, tile_scale=1.0, labels="", title=""):
         require_image_bhwc(image)
         if float(tile_scale) < 1.0:
             th = max(1, int(round(image.shape[1] * float(tile_scale))))
@@ -408,7 +415,45 @@ class ContactSheet:
             r, c = divmod(i, cols)
             y0, x0 = r * (H + g), c * (W + g)
             sheet[0, y0:y0 + H, x0:x0 + W, :] = image[i]
+        lines = [ln.strip() for ln in str(labels or "").splitlines()]
+        if any(lines):
+            for i in range(min(B, len(lines))):
+                if lines[i]:
+                    r, c = divmod(i, cols)
+                    _stamp_text(sheet[0], lines[i], r * (H + g), c * (W + g), H, W)
+        if str(title or "").strip():
+            th = max(16, min(96, sheet.shape[2] // 24))
+            band = torch.zeros(1, th, sheet.shape[2], C, device=sheet.device, dtype=sheet.dtype)
+            if C >= 4:
+                band[..., 3] = 1.0
+            _stamp_text(band[0], str(title).strip(), 0, 0, th, sheet.shape[2], box=False)
+            sheet = torch.cat([band, sheet], dim=1)
         return (sheet.contiguous(),)
+
+
+def _text_mask(text, height, width, px):
+    """Anti-aliased text coverage [h, w] (float32 0..1) rendered with Pillow's default font."""
+    from PIL import Image, ImageDraw, ImageFont
+    try:
+        font = ImageFont.load_default(size=px)
+    except TypeError:  # Pillow < 10.1
+        font = ImageFont.load_default()
+    im = Image.new("L", (max(1, width), max(1, height)), 0)
+    ImageDraw.Draw(im).text((max(2, px // 3), max(0, (height - px) // 2)), text, fill=255, font=font)
+    import numpy as np
+    return torch.from_numpy(np.asarray(im, dtype=np.float32) / 255.0)
+
+
+def _stamp_text(tile_area, text, y0, x0, H, W, box=True):
+    """Write white text (with a dark band when box) into tile_area[y0:y0+H, x0:x0+W] in place."""
+    px = max(10, min(48, H // 12))
+    bh = min(H, int(px * 1.6))
+    ys = y0 + H - bh if box else y0
+    m = _text_mask(text, bh, W, px).to(tile_area.device, tile_area.dtype).unsqueeze(-1)
+    reg = tile_area[ys:ys + bh, x0:x0 + W, :3]
+    if box:
+        reg.mul_(0.35)
+    reg.mul_(1.0 - m).add_(m)
 
 
 @resilient

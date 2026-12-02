@@ -261,11 +261,32 @@ class ColorCorrect:
             "gamma": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 5.0, "step": 0.01, "tooltip": "Midtone gamma applied as x^(1/gamma) for positive values. Raising it brightens midtones; lowering it darkens them."}),
             "contrast": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Contrast multiplier around 0.5. Raising it separates brights and darks; lowering it flattens toward 0.5."}),
             "saturation": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Color saturation around Rec.709 luminance. Raising it intensifies colors; lowering it desaturates (0 = greyscale)."}),
+        }, "optional": {
+            # L9.400 batch E, appended (defaults = off, output unchanged): ER-VFX Video Color Correct controls (MIT).
+            "temperature": ("FLOAT", {"default": 6500.0, "min": 1500.0, "max": 15000.0, "step": 50.0,
+                            "tooltip": "White balance in Kelvin, luminance-compensated (ER). 6500 = off; lower = "
+                                       "warmer, higher = cooler. Applied before gain."}),
+            "hue": ("FLOAT", {"default": 0.0, "min": -180.0, "max": 180.0, "step": 0.5,
+                    "tooltip": "Hue rotation in degrees (ER / CSS hue-rotate matrix). 0 = off. Applied before gain."}),
+            "tone_wheels": ("STRING", {"default": "[[0,0],[0,0],[0,0]]",
+                            "tooltip": "Shadows / midtones / highlights tint as JSON [[angle,radius] x3] "
+                                       "(angle in degrees, radius 0..1, ER colour wheels). All radius 0 = off. "
+                                       "Applied last; no clamp."}),
         }}
 
-    def execute(self, image, gain, offset, gamma, contrast, saturation):
+    def execute(self, image, gain, offset, gamma, contrast, saturation, temperature=6500.0, hue=0.0,
+                tone_wheels="[[0,0],[0,0],[0,0]]"):
         require_image_bhwc(image)
         img = image[..., :3]
+        er_hue, er_temp = abs(float(hue)) > 1e-6, abs(float(temperature) - 6500.0) > 1e-3
+        er_wheels = bool(tone_wheels) and tone_wheels != "[[0,0],[0,0],[0,0]]"
+        if er_hue or er_temp or er_wheels:
+            from . import _er_ports as er
+            er_wheels = er_wheels and er.wheels_active(tone_wheels)
+            if er_hue:
+                img = er.apply_hue(img, float(hue))
+            if er_temp:
+                img = er.apply_temperature(img, float(temperature))
         out = img * float(gain) + float(offset)
         if gamma != 1.0:                            # values <= 0 pass through (as Grade)
             out = torch.where(out > 0, out.clamp(min=0) ** (1.0 / float(gamma)), out)
@@ -274,6 +295,8 @@ class ColorCorrect:
         if saturation != 1.0:
             lum = out[..., 0] * _LUMA[0] + out[..., 1] * _LUMA[1] + out[..., 2] * _LUMA[2]
             out = lum.unsqueeze(-1) + (out - lum.unsqueeze(-1)) * float(saturation)
+        if er_wheels:
+            out = out * er.wheels_factor(out, tone_wheels)
         rest = image[..., 3:]                       # L9.39: linear float, no clamp
         if rest.shape[-1]:
             out = torch.cat([out, rest], dim=-1)
@@ -444,3 +467,14 @@ try:
 except Exception as _par_exc:  # pragma: no cover
     import logging as _lg
     _lg.getLogger("nukemax").warning("[NukeMax] pixel_aspect not registered: %s", _par_exc)
+# L9.400 batch E: ZMerge (Detonate MIT), Field Blur / Path Blur (NKD-Basic-Tools GPL-3.0). Guarded so a failure
+# never costs this family its nodes.
+try:
+    from .filters_util import NODE_CLASS_MAPPINGS as _l9400e_map, NODE_DISPLAY_NAME_MAPPINGS as _l9400e_names
+
+    NODE_CLASS_MAPPINGS.update(_l9400e_map)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_l9400e_names)
+except Exception as _l9400e_exc:  # noqa: BLE001
+    import logging as _l9400e_log
+
+    _l9400e_log.getLogger("nukemax").warning("[NukeMax] filters_util not loaded: %s", _l9400e_exc)

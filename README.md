@@ -338,6 +338,19 @@ Ported from radiance (GPL-3.0), NKD-Basic-Tools (GPL-3.0) and ComfyUI_Detonate (
 - **LUT Apply** gained `lut_file_b`, `blend_factor` and `blend_mode` (Linear / Luminosity / Saturation / Hue) to blend two LUTs. With `lut_file_b` = none the output is unchanged.
 - **Hue Correct** gained HSV controls (`hsv_hue`, `hsv_saturation`, `hsv_value`, `hsv_range`, `hsv_softness`, `hsv_preserve_luminance`). At their defaults the output is unchanged; changing value clips V to 1, so it is not HDR-safe.
 
+## Depth merge, field / path blur, colour and merge options (2026-12-02)
+
+Ported from ComfyUI_Detonate (MIT), NKD-Basic-Tools (GPL-3.0) and ComfyUI-ER-VFX-Nodepack (MIT); each one was checked against its original.
+
+- **ZMerge**: merge two images by depth, from an image channel or from `depth_a` / `depth_b` MASK inputs; `larger_is_closer` for disparity maps; outputs the merged depth too. It stops with a clear message when no depth is connected.
+- **Field Blur**: blur strength set by pins across the frame (JSON); optional protect mask.
+- **Path Blur**: motion blur along drawn strokes (JSON), with per-point speed; optional protect mask.
+- **Color Correct** gained `temperature`, `hue` and `tone_wheels`.
+- **Merge** gained `stack_1`..`stack_4` and `stack_params` to stack up to four more layers over the result.
+- **Contact Sheet** gained `labels` and `title` for labelled wedge sheets.
+
+The new inputs on existing nodes leave saved workflows' output unchanged at their defaults.
+
 ## Example workflow
 
 `example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).

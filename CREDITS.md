@@ -76,6 +76,8 @@ L9.400 batch B: the film / digital / organic / halftone grain models of Grain
 (`nukemax/nodes/lens/optics_look.py`, from nodes/filter/grain.py); parity in `tests/test_l9400_batch_b.py`.
 L9.400 batch C: the HSV controls of HueCorrect (`nukemax/nodes/nuke_grade.py`, from
 nodes/color/huesatval.py); parity in `tests/test_l9400_batch_c.py`.
+L9.400 batch E: ZMerge (`nukemax/nodes/comp/filters_util.py`, from nodes/compositing/zmerge.py); parity in
+`tests/test_l9400_batch_e.py`.
 
 ### ComfyUI-NKD-Basic-Tools — Nekodificador
 <https://github.com/Nekodificador/ComfyUI-NKD-Basic-Tools> · **GPL-3.0** (LICENSE file in the local -git checkout)
@@ -84,6 +86,9 @@ L9.400 batch C: Gradient Map and Color Warp in `nukemax/nodes/color/grade_io.py`
 `nukemax/nodes/color/_nkd_color_core.py` (from nkd_gradient_map.py, nkd_color_ramp.py, nkd_color_warp.py and
 color_core/). Logic ported; the upstream live-preview / mesh-editor UI is not copied. Parity in
 `tests/test_l9400_batch_c.py`.
+L9.400 batch E: Field Blur and Path Blur in `nukemax/nodes/comp/filters_util.py` (from nkd_field_blur.py,
+nkd_path_blur.py, blur_core.py); the pin / stroke editor UI is not copied (JSON widgets). Parity in
+`tests/test_l9400_batch_e.py`.
 
 ### ComfyUI-ER-VFX-Nodepack — Héctor Gallego Fernández (ER Academy)
 <https://github.com/esperandoelrender/ComfyUI-ER-VFX-Nodepack> · **MIT** (LICENSE file, Copyright (c) 2026)
@@ -91,6 +96,10 @@ color_core/). Logic ported; the upstream live-preview / mesh-editor UI is not co
 L9.400 batch B: Lens Flare, Lens Dirt and Lens Blur (aperture bokeh) in
 `nukemax/nodes/lens/optics_look.py`, from er_lens_fx/__init__.py. Logic ported; the upstream
 WebGL panel UI is not copied (plain widgets). Parity in `tests/test_l9400_batch_b.py`.
+L9.400 batch E: ColorCorrect temperature / hue / tone wheels (er_video_color_correct) and the Merge N-layer
+stack (er_combine) in `nukemax/nodes/comp/_er_ports.py`. The ER Wedge Preview gallery is front-end only: its idea
+(labelled wedge contact sheet) is re-implemented as the labels / title inputs of ContactSheet, no code taken.
+Parity in `tests/test_l9400_batch_e.py`.
 
 ### ComfyUI-ReLight
 **MIT** (README badge and LICENSE)

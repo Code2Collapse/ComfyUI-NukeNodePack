@@ -408,9 +408,19 @@ class Merge:
             "mask": ("MASK", {"tooltip": "Optional matte: the mix is applied only where it is white."}),
             # L9.39 - appended
             "invert_mask": ("BOOLEAN", {"default": False, "tooltip": "Use the inverse of the mask."}),
+            # L9.400 batch E, appended (nothing connected = output unchanged): ER-VFX Combine N-layer stack (MIT).
+            **{f"stack_{i}": ("IMAGE", {"tooltip": f"Layer {i} stacked over the merge result (after mix), with "
+                                                    "its mode / opacity from stack_params. RGBA layers use their "
+                                                    "own alpha. Display-referred: the stacked RGB is clamped 0..1."})
+               for i in range(1, 5)},
+            "stack_params": ("STRING", {"default": "{}",
+                             "tooltip": 'Per-layer blend as JSON {"layers":[{"mode":"screen","opacity":0.8},...]}. '
+                                        "Modes: normal, add, screen, multiply, overlay, soft light, difference, "
+                                        "lighten, darken. Missing entries = add at opacity 1 (ER Combine)."}),
         }}
 
-    def execute(self, A, B, operation, mix, mask=None, invert_mask=False):
+    def execute(self, A, B, operation, mix, mask=None, invert_mask=False, stack_1=None, stack_2=None,
+                stack_3=None, stack_4=None, stack_params="{}"):
         require_image_bhwc(A); require_image_bhwc(B)
         if A.shape[0] != B.shape[0] and 1 not in (A.shape[0], B.shape[0]):
             raise ValueError(f"A has {A.shape[0]} frames and B has {B.shape[0]}; give them the same count "
@@ -431,6 +441,10 @@ class Merge:
             out = b_rgb * (1 - m) + out * m
             if out_a is not None:
                 out_a = ba * (1 - m) + out_a * m
+        layers = [stack_1, stack_2, stack_3, stack_4]
+        if any(t is not None for t in layers):
+            from ..comp import _er_ports as er
+            out = er.stack_layers(out, layers, er.parse_layers(stack_params)).to(out.dtype)
         return (_join(out, out_a),)
 
 
