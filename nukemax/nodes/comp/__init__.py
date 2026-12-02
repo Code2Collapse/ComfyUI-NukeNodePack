@@ -49,6 +49,69 @@ def _blur(img_bhwc, radius: int):
     return _bhwc(x)
 
 
+# ── L7.11 slice 2: Nuke ColorCorrect shadows / midtones / highlights rows (written from scratch) ──
+# Weighting (Nuke ColorCorrect "ranges" lookup, default curves from memory, UNVERIFIED against Foundry docs):
+# on Rec.709 luminance L of the master-corrected image,
+#   shadows    w_s = 1 - smoothstep(0, shadows_end, L)          (1 at black, 0 from shadows_end up)
+#   highlights w_h = smoothstep(highlights_start, 1, L)         (0 below highlights_start, 1 from 1.0 up)
+#   midtones   w_m = 1 - w_s - w_h, clamped >= 0, and the three renormalised to sum to 1.
+# Each range runs Nuke's per-row order saturation -> contrast (pivot 0.18) -> gamma -> gain -> offset; the result
+# is sum(w_r * row_r(x)). Identity rows give x back, and at defaults the stage is skipped (bit-identical).
+_CC_RANGES = ("shadows", "midtones", "highlights")
+_CC_ROW = (("saturation", 1.0, 0.0, 4.0), ("contrast", 1.0, 0.0, 4.0), ("gamma", 1.0, 0.01, 5.0),
+           ("gain", 1.0, 0.0, 10.0), ("offset", 0.0, -1.0, 1.0))
+
+
+def _cc_range_inputs():
+    d = {}
+    for r in _CC_RANGES:
+        for k, dv, lo, hi in _CC_ROW:
+            d[f"{r}_{k}"] = ("FLOAT", {"default": dv, "min": lo, "max": hi, "step": 0.005 if k == "offset" else 0.01,
+                                       "tooltip": f"{r.capitalize()} row {k} (Nuke ColorCorrect). Default = off."})
+    d["shadows_end"] = ("FLOAT", {"default": 0.09, "min": 0.001, "max": 1.0, "step": 0.005,
+                                  "tooltip": "Luminance where the shadows range has fully faded out (Nuke lookup)."})
+    d["highlights_start"] = ("FLOAT", {"default": 0.5, "min": 0.0, "max": 0.999, "step": 0.005,
+                                       "tooltip": "Luminance where the highlights range starts fading in; full at 1.0."})
+    return d
+
+
+def _smoothstep(e0, e1, x):
+    t = ((x - e0) / max(1e-6, e1 - e0)).clamp(0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def cc_range_weights(lum, shadows_end=0.09, highlights_start=0.5):
+    ws = 1.0 - _smoothstep(0.0, float(shadows_end), lum)
+    wh = _smoothstep(float(highlights_start), 1.0, lum)
+    wm = (1.0 - ws - wh).clamp(min=0.0)
+    tot = (ws + wm + wh).clamp(min=1e-6)
+    return ws / tot, wm / tot, wh / tot
+
+
+def _cc_row(x, sat, con, gam, gain, off):
+    if sat != 1.0:
+        lum = (x[..., 0] * _LUMA[0] + x[..., 1] * _LUMA[1] + x[..., 2] * _LUMA[2]).unsqueeze(-1)
+        x = lum + (x - lum) * sat
+    if con != 1.0:
+        x = (x - 0.18) * con + 0.18
+    if gam != 1.0:
+        x = torch.where(x > 0, x.clamp(min=0) ** (1.0 / gam), x)
+    return x * gain + off
+
+
+def _cc_apply_ranges(out, ranges):
+    vals = {f"{r}_{k}": float(ranges.get(f"{r}_{k}", dv)) for r in _CC_RANGES for k, dv, _, _ in _CC_ROW}
+    if all(vals[f"{r}_{k}"] == dv for r in _CC_RANGES for k, dv, _, _ in _CC_ROW):
+        return out
+    lum = out[..., 0] * _LUMA[0] + out[..., 1] * _LUMA[1] + out[..., 2] * _LUMA[2]
+    ws = cc_range_weights(lum, ranges.get("shadows_end", 0.09), ranges.get("highlights_start", 0.5))
+    acc = torch.zeros_like(out)
+    for r, w in zip(_CC_RANGES, ws):
+        row = _cc_row(out, *(vals[f"{r}_{k}"] for k, _, _, _ in _CC_ROW))
+        acc = acc + w.unsqueeze(-1) * row
+    return acc
+
+
 # Nuke Reformat "resize type" behaviour. The old node defaulted to a silent
 # non-uniform stretch ("none") and hardcoded a 3-channel black canvas (alpha
 # dropped, RGBA crashed). Now: distortion is explicit opt-in only, every other
@@ -272,10 +335,12 @@ class ColorCorrect:
                             "tooltip": "Shadows / midtones / highlights tint as JSON [[angle,radius] x3] "
                                        "(angle in degrees, radius 0..1, ER colour wheels). All radius 0 = off. "
                                        "Applied last; no clamp."}),
+            # L7.11 slice 2, appended (defaults = off, output bit-identical): Nuke ColorCorrect range rows.
+            **_cc_range_inputs(),
         }}
 
     def execute(self, image, gain, offset, gamma, contrast, saturation, temperature=6500.0, hue=0.0,
-                tone_wheels="[[0,0],[0,0],[0,0]]"):
+                tone_wheels="[[0,0],[0,0],[0,0]]", **ranges):
         require_image_bhwc(image)
         img = image[..., :3]
         er_hue, er_temp = abs(float(hue)) > 1e-6, abs(float(temperature) - 6500.0) > 1e-3
@@ -295,6 +360,7 @@ class ColorCorrect:
         if saturation != 1.0:
             lum = out[..., 0] * _LUMA[0] + out[..., 1] * _LUMA[1] + out[..., 2] * _LUMA[2]
             out = lum.unsqueeze(-1) + (out - lum.unsqueeze(-1)) * float(saturation)
+        out = _cc_apply_ranges(out, ranges)        # no-op (same tensor) at defaults
         if er_wheels:
             out = out * er.wheels_factor(out, tone_wheels)
         rest = image[..., 3:]                       # L9.39: linear float, no clamp
@@ -383,7 +449,7 @@ class Glow:
     def INPUT_TYPES(cls):
         return {"required": {
             "image": ("IMAGE", {"tooltip": "Input image batch to add an additive bloom glow onto."}),
-            "threshold": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Minimum luminance required to contribute to the glow. Raising it restricts glow to brighter highlights; lowering it lets midtones glow."}),
+            "threshold": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 1000.0, "step": 0.01, "tooltip": "Minimum luminance required to contribute to the glow. Raising it restricts glow to brighter highlights; lowering it lets midtones glow. Above 1 isolates HDR (scene-linear) highlights only."}),
             "size": ("INT", {"default": 12, "min": 1, "max": 256, "tooltip": "Glow radius in pixels."}),
             "intensity": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 5.0, "step": 0.05, "tooltip": "Multiplier on the blurred glow halo added back to the image. Raising it makes the glow brighter; 0 disables it."}),
         }}
@@ -392,7 +458,11 @@ class Glow:
         require_image_bhwc(image)
         img = image[..., :3]
         lum = img[..., 0] * _LUMA[0] + img[..., 1] * _LUMA[1] + img[..., 2] * _LUMA[2]
-        mask = (lum.unsqueeze(-1) - float(threshold)).clamp(min=0.0) / max(1e-4, 1.0 - float(threshold))
+        thr = float(threshold)
+        # <= 1: unchanged soft knee over (1 - threshold). L7.11: above 1 the old denominator went to 1e-4 (a x10000
+        # gain); HDR thresholds normalise by the threshold itself instead (8.0 at threshold 4.0 -> weight 1.0).
+        denom = max(1e-4, 1.0 - thr) if thr <= 1.0 else thr
+        mask = (lum.unsqueeze(-1) - thr).clamp(min=0.0) / denom
         bright = img * mask
         halo = _blur(bright, int(size)) * float(intensity)
         out = img + halo                 # additive bloom; linear float, no clamp
@@ -488,3 +558,13 @@ except Exception as _l711_exc:  # noqa: BLE001
     import logging as _l711_log
 
     _l711_log.getLogger("nukemax").warning("[NukeMax] wrap_time not loaded: %s", _l711_exc)
+# L7.11 slice 2: Retime (from scratch, on the pack's own flow code). Guarded like the blocks above.
+try:
+    from .retime import NODE_CLASS_MAPPINGS as _l711b_map, NODE_DISPLAY_NAME_MAPPINGS as _l711b_names
+
+    NODE_CLASS_MAPPINGS.update(_l711b_map)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_l711b_names)
+except Exception as _l711b_exc:  # noqa: BLE001
+    import logging as _l711b_log
+
+    _l711b_log.getLogger("nukemax").warning("[NukeMax] retime not loaded: %s", _l711b_exc)

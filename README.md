@@ -351,6 +351,15 @@ Ported from ComfyUI_Detonate (MIT), NKD-Basic-Tools (GPL-3.0) and ComfyUI-ER-VFX
 
 The new inputs on existing nodes leave saved workflows' output unchanged at their defaults.
 
+## Light wrap, time offset, retime and grading upgrades (2026-12-02)
+
+- **Light Wrap** (from radiance, GPL-3.0): wraps background light onto the foreground edge; outputs the composite, the wrapped foreground, the wrap alone and alpha.
+- **Time Offset**: shift a clip by N frames with hold / loop / black ends, optionally reversed.
+- **Retime**: change speed over a frame range with nearest, blend or motion (optical-flow) frames; no model download.
+- **Grade** gained per-channel `*_rgba` values ("r g b a", "r,g,b,a" or one number); empty keeps the old behaviour.
+- **Color Correct** gained shadows / midtones / highlights rows (saturation, contrast, gamma, gain, offset) with `shadows_end` and `highlights_start`; defaults leave the output unchanged.
+- **Glow** threshold now goes up to 1000 for HDR plates (it was capped at 1.0, and values near 1 over-amplified the glow).
+
 ## Example workflow
 
 `example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).
