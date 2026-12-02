@@ -128,6 +128,66 @@ def _hex(s, default=(0.0, 0.0, 0.0)):
 
 
 # ───────────────────────── Color ─────────────────────────
+_GRADE_KNOBS = ("blackpoint", "whitepoint", "lift", "gain", "multiply", "offset", "gamma")
+
+
+def _parse_rgba(text, knob):
+    """'r g b a' / 'r,g,b,a' / 'r g b' / one number -> list of 1, 3 or 4 floats."""
+    parts = [p for p in text.replace(",", " ").split() if p]
+    try:
+        vals = [float(p) for p in parts]
+    except ValueError:
+        raise ValueError(f"Grade: {knob}_rgba = {text!r} is not a list of numbers. Write e.g. '1.2 1.0 0.9 1' "
+                         f"or '1.2,1,0.9' or one number, or leave it empty to use the {knob} slider.") from None
+    if len(vals) not in (1, 3, 4) or not all(v == v and abs(v) != float("inf") for v in vals):
+        raise ValueError(f"Grade: {knob}_rgba = {text!r} has {len(vals)} values. Give 1, 3 (r g b) or 4 (r g b a) "
+                         "finite numbers.")
+    return vals
+
+
+def _grade_per_channel(image, scal, texts, mask, black_clamp, white_clamp, reverse, mix):
+    """The Nuke Grade formula with a value per channel. Alpha is graded only when a knob gives 4 values and the
+    image has alpha (Nuke 'channels rgba'); knobs without a 4th value then use their scalar for alpha."""
+    parsed = {k: _parse_rgba(t, k) for k, t in texts.items() if t}
+    has_alpha = image.shape[-1] >= 4
+    nc = 4 if (has_alpha and any(len(v) == 4 for v in parsed.values())) else 3
+    vec = {}
+    for k in _GRADE_KNOBS:
+        v = parsed.get(k)
+        if v is None:
+            v = [float(scal[k])] * nc
+        elif len(v) == 1:
+            v = v * nc
+        elif len(v) == 3:
+            v = v + [float(scal[k])] if nc == 4 else v
+        else:
+            v = v[:nc]
+        vec[k] = torch.tensor(v, dtype=image.dtype, device=image.device)
+    x = image[..., :nc]
+    bp, wp = vec["blackpoint"], vec["whitepoint"]
+    d = wp - bp
+    denom = torch.where(d.abs() > 1e-6, d, torch.full_like(d, 1e-6))
+    a = vec["multiply"] * (vec["gain"] - vec["lift"]) / denom
+    b = vec["offset"] + vec["lift"] - a * bp
+    g = vec["gamma"]
+    if not reverse:
+        out = a * x + b
+        out = torch.where((out > 0) & (g != 1.0), out.clamp(min=0) ** (1.0 / g), out)
+    else:
+        xg = torch.where((x > 0) & (g != 1.0), x.clamp(min=0) ** g, x)
+        out = (xg - b) / torch.where(a.abs() > 1e-12, a, torch.full_like(a, 1e-12))
+    if black_clamp:
+        out = out.clamp(min=0)
+    if white_clamp:
+        out = out.clamp(max=1)
+    w = float(mix)
+    if mask is not None:
+        w = _mask_like(mask, x) * w
+    if not (isinstance(w, float) and w == 1.0):
+        out = x * (1 - w) + out * w
+    return torch.cat([out, image[..., nc:]], dim=-1).contiguous() if image.shape[-1] > nc else out.contiguous()
+
+
 @resilient
 class Grade:
     DESCRIPTION = ("Nuke Grade: blackpoint/whitepoint remap to lift/gain, multiply, offset and gamma, exactly as "
@@ -167,11 +227,21 @@ class Grade:
                         "tooltip": "Apply the inverse grade - undoes this grade with the same settings."}),
             "mix": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,
                     "tooltip": "Blend with the input (0 = untouched)."}),
+            # L7.11, appended: Nuke's per-channel colour knobs. Empty = use the scalar above (unchanged output).
+            **{f"{k}_rgba": ("STRING", {"default": "", "tooltip": (
+                f"Per-channel {k}: 'r g b a', 'r,g,b,a', 'r g b' or one number. Empty = use the {k} slider. "
+                "A 4th value grades the alpha channel of an RGBA image (then every knob grades alpha).")})
+               for k in _GRADE_KNOBS},
         }}
 
     def execute(self, image, blackpoint, whitepoint, lift, gain, multiply, offset, gamma, mask=None,
-                black_clamp=True, white_clamp=False, reverse=False, mix=1.0):
+                black_clamp=True, white_clamp=False, reverse=False, mix=1.0, **rgba):
         require_image_bhwc(image)
+        scal = dict(blackpoint=blackpoint, whitepoint=whitepoint, lift=lift, gain=gain, multiply=multiply,
+                    offset=offset, gamma=gamma)
+        texts = {k: str(rgba.get(f"{k}_rgba") or "").strip() for k in _GRADE_KNOBS}
+        if any(texts.values()):
+            return (_grade_per_channel(image, scal, texts, mask, black_clamp, white_clamp, reverse, mix),)
         rgb, alpha = _split(image)
         bp, wp = float(blackpoint), float(whitepoint)
         denom = (wp - bp) if abs(wp - bp) > 1e-6 else 1e-6

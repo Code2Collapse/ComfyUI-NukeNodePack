@@ -26,6 +26,8 @@ L9.400 batch B: Chromatic Aberration, Anamorphic Streaks and the `film (radiance
 L9.400 batch C: CDL Read / CDL Write (from nodes/color/cdl.py and io/formats.py), Bit-Depth Degrade
 (from nodes/color/colorspace.py) in `nukemax/nodes/color/grade_io.py`, and the LUT Blend modes of LUT Apply
 (`nukemax/nodes/ocio_color/__init__.py`, from color/lut.py); parity in `tests/test_l9400_batch_c.py`.
+L7.11: Light Wrap (`nukemax/nodes/comp/wrap_time.py`, from nodes/vfx/multipass/relight_comp.py, the light-wrap
+block of RadianceMultipassComposite and _blur_bhwc); parity in `tests/test_l711_slice1.py`.
 
 The source for **`nukemax/nodes/hdr/`** and **`nukemax/utils/hdr_linear.py`** —
 the nine `NukeMax/HDR` nodes: Image To Float32, Float32 Color Correct, Expand

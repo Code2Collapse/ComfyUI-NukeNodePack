@@ -478,3 +478,13 @@ except Exception as _l9400e_exc:  # noqa: BLE001
     import logging as _l9400e_log
 
     _l9400e_log.getLogger("nukemax").warning("[NukeMax] filters_util not loaded: %s", _l9400e_exc)
+# L7.11 slice 1: Light Wrap (radiance GPL-3.0) and Time Offset (from scratch). Guarded like the blocks above.
+try:
+    from .wrap_time import NODE_CLASS_MAPPINGS as _l711_map, NODE_DISPLAY_NAME_MAPPINGS as _l711_names
+
+    NODE_CLASS_MAPPINGS.update(_l711_map)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_l711_names)
+except Exception as _l711_exc:  # noqa: BLE001
+    import logging as _l711_log
+
+    _l711_log.getLogger("nukemax").warning("[NukeMax] wrap_time not loaded: %s", _l711_exc)
