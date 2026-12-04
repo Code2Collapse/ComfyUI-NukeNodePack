@@ -126,12 +126,14 @@ export function splitSegment(frame, seg, t) {
   frame.in.splice(at, 0, d);
   frame.out.splice(at, 0, e);
   frame.feather.splice(at, 0, fe);
+  if (Array.isArray(frame.keyed)) frame.keyed.splice(at, 0, true);
   return at;
 }
 
 export function deletePoint(frame, idx) {
   if (idx < 0 || idx >= frame.points.length) return false;
   for (const k of ["points", "in", "out", "feather"]) frame[k].splice(idx, 1);
+  if (Array.isArray(frame.keyed)) frame.keyed.splice(idx, 1);
   return true;
 }
 
@@ -159,4 +161,56 @@ export function moveHandle(frame, idx, which, x, y, { breakTangent = false, cons
 export function evalSegment(frame, seg, t) {
   const c = segCtrl(frame, seg);
   return bez(c[0], c[1], c[2], c[3], t);
+}
+
+// ---- L7.10 per-point keyframes ---------------------------------------------
+// frame.keyed (optional) = one bool per point: false = the point is NOT keyed on
+// this frame and takes its values from its own keys on other frames (linear in
+// frame index, held outside them) - exactly what RotoSplineEditor does in Python.
+// Keys only apply while every frame has the same point count.
+
+export function keysApply(frames) {
+  if (!frames.length) return false;
+  const n = frames[0].points.length;
+  return n > 0 && frames.every((f) => f.points.length === n);
+}
+
+export function isKeyed(frame, idx) {
+  return !Array.isArray(frame.keyed) || frame.keyed[idx] !== false;
+}
+
+export function setKeyed(frame, idx, on) {
+  const n = frame.points.length;
+  if (!Array.isArray(frame.keyed)) frame.keyed = new Array(n).fill(true);
+  while (frame.keyed.length < n) frame.keyed.push(true);
+  frame.keyed.length = n;
+  frame.keyed[idx] = !!on;
+  if (frame.keyed.every(Boolean)) delete frame.keyed;   // all keyed = the v1 layout
+}
+
+// Recompute every un-keyed (frame, point) from that point's keys. Mutates frames.
+export function resolveKeys(frames) {
+  if (!keysApply(frames)) return false;
+  const T = frames.length, N = frames[0].points.length;
+  const mix = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  let any = false;
+  for (let n = 0; n < N; n++) {
+    const ks = [];
+    for (let t = 0; t < T; t++) if (isKeyed(frames[t], n)) ks.push(t);
+    if (!ks.length || ks.length === T) continue;
+    any = true;
+    for (let t = 0; t < T; t++) {
+      if (isKeyed(frames[t], n)) continue;
+      const prev = ks.filter((k) => k <= t), next = ks.filter((k) => k >= t);
+      const a = prev.length ? prev[prev.length - 1] : next[0];
+      const b = next.length ? next[0] : prev[prev.length - 1];
+      const u = a === b ? 0 : (t - a) / (b - a);
+      const fa = frames[a], fb = frames[b], f = frames[t];
+      f.points[n] = mix(fa.points[n], fb.points[n], u);
+      f.in[n] = mix(fa.in[n] || fa.points[n], fb.in[n] || fb.points[n], u);
+      f.out[n] = mix(fa.out[n] || fa.points[n], fb.out[n] || fb.points[n], u);
+      f.feather[n] = (fa.feather[n] ?? 0) + ((fb.feather[n] ?? 0) - (fa.feather[n] ?? 0)) * u;
+    }
+  }
+  return any;
 }

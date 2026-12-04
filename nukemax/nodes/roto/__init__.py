@@ -15,6 +15,7 @@ import math
 import torch
 
 from ...core import blur, splines
+from ...core import roto_ops
 from ...core.flow import backward_warp
 from ...types import RotoShape, TrackingData
 from ...utils.resilience import resilient
@@ -57,6 +58,16 @@ def _parse_roto_frame(f, idx: int):
         raise ValueError(f"Roto spline: frame {idx + 1} 'feather' must be a list of numbers.") from None
     fe = (fe + [0.0] * n)[:n]   # the editor keeps these aligned; tolerate a short list
     return pts, a_in, a_out, fe
+
+
+def _parse_keyed(f, n: int):
+    """Schema v2 (L7.10): optional per-frame 'keyed' list (one bool per point).
+    Missing = every point keyed (all saves before L7.10)."""
+    k = f.get("keyed") if isinstance(f, dict) else None
+    if not isinstance(k, (list, tuple)):
+        return [True] * n
+    k = [bool(v) for v in k]
+    return (k + [True] * n)[:n]
 
 
 def _pad_roto_frame(pts, a_in, a_out, fe, n_target: int, closed: bool):
@@ -109,13 +120,21 @@ class RotoSplineEditor:
 
     JSON schema:
       {
+        "version": 2,                      # optional; absent = 1
         "frames": [
           { "points": [[x,y],...], "in": [[x,y],...], "out": [[x,y],...],
-            "feather": [f,...] }
+            "feather": [f,...],
+            "keyed": [true,false,...] }    # v2, optional: per-point keys
         ],
         "closed": true,
         "canvas": {"h": H, "w": W}
       }
+
+    v2 per-point keyframes (L7.10): a point that is NOT keyed on a frame takes
+    its position, handles and feather from its own keys on other frames
+    (linear in frame index, held before its first / after its last key). A
+    state without "keyed" (every v1 save) is all-keyed and parses exactly as
+    before. Keys only apply when every frame has the same point count.
     """
     DESCRIPTION = "Parse a JSON spline state from the interactive bezier editor into a ROTO_SHAPE on the given canvas."
     CATEGORY = "NukeMax/Roto"
@@ -165,6 +184,11 @@ class RotoSplineEditor:
         parsed = [_parse_roto_frame(f, i) for i, f in enumerate(frames)]
         T = len(parsed)
         N = max(len(p[0]) for p in parsed)
+        keyed = None
+        if N and all(len(p[0]) == N for p in parsed):
+            kl = [_parse_keyed(f, N) for f in frames]
+            if not all(all(k) for k in kl):
+                keyed = torch.tensor(kl, dtype=torch.bool)
         pts = torch.zeros(T, N, 2)
         hin = torch.zeros(T, N, 2)
         hout = torch.zeros(T, N, 2)
@@ -177,8 +201,13 @@ class RotoSplineEditor:
                 hin[i] = torch.tensor(a_in, dtype=torch.float32).reshape(-1, 2)
                 hout[i] = torch.tensor(a_out, dtype=torch.float32).reshape(-1, 2)
                 feather[i] = torch.tensor(fe, dtype=torch.float32)
+        if keyed is not None:
+            pts = roto_ops.resolve_point_keys(pts, keyed)
+            hin = roto_ops.resolve_point_keys(hin, keyed)
+            hout = roto_ops.resolve_point_keys(hout, keyed)
+            feather = roto_ops.resolve_point_keys(feather, keyed)
         return (RotoShape(points=pts, handles_in=hin, handles_out=hout, feather=feather,
-                          canvas_h=H, canvas_w=W, closed=closed),)
+                          canvas_h=H, canvas_w=W, closed=closed, keyed=keyed),)
 
 
 # ---------------- Roto Shape From JSON (file path) ----------------
@@ -199,9 +228,19 @@ class RotoShapeFromFile:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"path": ("STRING", {"default": "", "tooltip": "Filesystem path to a JSON file containing a roto spline state."})}}
+        return {
+            "required": {"path": ("STRING", {"default": "", "tooltip": "Filesystem path to a roto JSON file (the spline editor's schema) or an .svg file (paths, polygons, rects, circles, ellipses)."})},
+            # L7.10: SVG import. Optional and appended, so saved workflows keep their layout.
+            "optional": {
+                "svg_mode": (("auto", "single shape", "shapes as frames"), {"default": "auto", "tooltip": "SVG only. auto: an SVG written by this pack (Roto Shape -> Diffusion Guidance 'svg') loads every frame; any other SVG loads one shape. 'shapes as frames' turns every shape into one frame."}),
+                "svg_shape_index": ("INT", {"default": 0, "min": 0, "max": 4096, "tooltip": "SVG only: which shape (0 = first, in document order; each subpath counts) for 'single shape' / auto."}),
+                "svg_canvas_height": ("INT", {"default": 0, "min": 0, "max": 8192, "tooltip": "SVG only: canvas height to scale the SVG onto; 0 keeps the SVG's own viewBox / size."}),
+                "svg_canvas_width": ("INT", {"default": 0, "min": 0, "max": 8192, "tooltip": "SVG only: canvas width to scale the SVG onto; 0 keeps the SVG's own viewBox / size."}),
+            },
+        }
 
-    def execute(self, path: str):
+    def execute(self, path: str, svg_mode: str = "auto", svg_shape_index: int = 0,
+                svg_canvas_height: int = 0, svg_canvas_width: int = 0):
         from pathlib import Path
         # L7.87: an empty path opened '.' ("PermissionError: [Errno 13] Permission denied: '.'")
         if not str(path or "").strip():
@@ -211,6 +250,11 @@ class RotoShapeFromFile:
             raise FileNotFoundError(f"Roto shape from file: no file at {str(p)!r}.")
         with p.open("r", encoding="utf-8") as f:
             txt = f.read()
+        if p.suffix.lower() == ".svg" or txt.lstrip()[:5].lower() in ("<?xml", "<svg ", "<svg>"):
+            from ...core import roto_svg
+            hw = (int(svg_canvas_height), int(svg_canvas_width)) if svg_canvas_height and svg_canvas_width else None
+            state = roto_svg.svg_to_editor_state(txt, mode=svg_mode, shape_index=svg_shape_index, canvas_hw=hw)
+            txt = json.dumps(state)
         editor = RotoSplineEditor()
         return editor.execute(txt, 512, 512)
 
@@ -246,11 +290,17 @@ class RotoShapeToAITracker:
             "optional": {
                 "flow": ("FLOW_FIELD", {"tooltip": "Optional precomputed flow field; bypasses NCC search."}),
                 "search_radius": ("INT", {"default": 8, "min": 1, "max": 64, "tooltip": "NCC search window radius in pixels when no flow is provided."}),
+                # L7.10 RotoTrack (appended; defaults = the behaviour before L7.10)
+                "track_method": (("auto", "point_flow", "translate", "similarity", "affine"), {"default": "auto", "tooltip": "auto: as before (flow per point when a flow is wired, else NCC per point). point_flow: every point and handle follows the optical flow on its own. translate / similarity / affine: fit ONE robust transform per frame and move the whole shape with it - steadier, keeps the shape's form. With a wired flow the transform is fitted to that flow inside the shape (occlusions down-weighted); without one, corner features in and around the shape are tracked (OpenCV pyramidal LK, forward-backward checked), falling back to a computed flow when OpenCV or the features are missing."}),
+                "reference_frame": ("INT", {"default": 0, "min": 0, "max": 100000, "tooltip": "Frame the roto shape is drawn on. Tracking runs forward AND backward from it. The seed is the roto's frame at this index (its last frame if it has fewer)."}),
             },
         }
 
-    def execute(self, roto: RotoShape, frames: torch.Tensor, flow=None, search_radius: int = 8):
+    def execute(self, roto: RotoShape, frames: torch.Tensor, flow=None, search_radius: int = 8,
+                track_method: str = "auto", reference_frame: int = 0):
         require_image_bhwc(frames)
+        if track_method != "auto" or int(reference_frame) != 0:
+            return self._track(roto, frames, flow, int(search_radius), track_method, int(reference_frame))
         # frames: (B,H,W,C) ComfyUI -> (B,C,H,W)
         if frames.shape[-1] in (1, 3, 4) and frames.shape[1] not in (1, 3, 4):
             frames_bchw = frames.permute(0, 3, 1, 2).contiguous()
@@ -310,6 +360,149 @@ class RotoShapeToAITracker:
         td = TrackingData(coords=out_pts, velocity=velocity, confidence=confidence,
                           canvas_h=H, canvas_w=W)
         return (animated, td)
+
+    # ---- L7.10 RotoTrack: bidirectional tracking, internal flow, transform fit
+    def _track(self, roto: RotoShape, frames: torch.Tensor, flow, search_radius: int,
+               method: str, ref: int):
+        frames_bchw = frames.permute(0, 3, 1, 2).contiguous()
+        B, _, H, W = frames_bchw.shape
+        ref = max(0, min(ref, B - 1))
+        seed = min(ref, roto.T - 1)
+        rigid = method in ("translate", "similarity", "affine")
+        user_flow = flow is not None
+        gray = None
+        if rigid and not user_flow:
+            # No wired flow: track corner features inside the shape (KLT). Dense flow over a flat, textureless
+            # interior is near zero (aperture problem) and under-tracked a moving solid shape (measured live, L7.10).
+            try:
+                import cv2  # noqa: F401
+                g = (0.299 * frames[..., 0] + 0.587 * frames[..., 1] + 0.114 * frames[..., 2])
+                gray = (g.clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy()
+            except ImportError:
+                gray = None
+        if method != "auto" and flow is None and B > 1:
+            from ..flow import ComputeOpticalFlow
+            flow = ComputeOpticalFlow().execute(frames, "auto", 1.5)[0]
+        have_flow = flow is not None and flow.flow_fwd.shape[0] >= B - 1 and B > 1
+        if method == "auto" and flow is not None and not (flow.flow_bwd.shape[0] >= B - 1):
+            have_flow = False
+        N = roto.N
+        out = {k: torch.zeros(B, N, 2) for k in ("p", "i", "o")}
+        out["p"][ref] = roto.points[seed].float()
+        out["i"][ref] = roto.handles_in[seed].float()
+        out["o"][ref] = roto.handles_out[seed].float()
+        velocity = torch.zeros(B, N, 2)
+        confidence = torch.ones(B, N)
+
+        def step(t_from: int, t_to: int):
+            cp, ci, co = out["p"][t_from], out["i"][t_from], out["o"][t_from]
+            fwd = t_to > t_from
+            klt = self._klt_motion(gray[t_from], gray[t_to], cp, ci, co, roto.closed, H, W, method)                 if gray is not None else None
+            if klt is not None:
+                A, b, conf = klt
+                out["p"][t_to], out["i"][t_to], out["o"][t_to] = cp @ A.T + b, ci @ A.T + b, co @ A.T + b
+                confidence[t_to] = conf
+                return
+            if have_flow:
+                # fwd[t] maps frame t -> t+1, bwd[t] maps frame t+1 -> t (sampled on the FROM frame's grid)
+                f = flow.flow_fwd[t_from] if fwd else flow.flow_bwd[t_to]
+                f = f.float()
+                occ = None
+                if fwd and getattr(flow, "occlusion_fwd", None) is not None and flow.occlusion_fwd.shape[0] > t_from:
+                    occ = flow.occlusion_fwd[t_from].float()
+                if rigid:
+                    A, b, conf = self._fit_shape_motion(f, occ, cp, ci, co, roto.closed, H, W, method)
+                    np_, ni, no = cp @ A.T + b, ci @ A.T + b, co @ A.T + b
+                    confidence[t_to] = conf
+                else:
+                    np_ = cp + roto_ops.sample_field(f, cp)
+                    ni = ci + roto_ops.sample_field(f, ci)
+                    no = co + roto_ops.sample_field(f, co)
+                    if occ is not None:
+                        confidence[t_to] = 1.0 - roto_ops.sample_field(occ, cp)[:, 0].clamp(0, 1)
+            else:
+                d = self._ncc_track(frames_bchw[t_from], frames_bchw[t_to], cp, search_radius)
+                np_, ni, no = cp + d, ci + d, co + d
+            out["p"][t_to], out["i"][t_to], out["o"][t_to] = np_, ni, no
+
+        for t in range(ref + 1, B):
+            step(t - 1, t)
+        for t in range(ref - 1, -1, -1):
+            step(t + 1, t)
+        if B > 1:   # as the legacy path: velocity[t] = motion from frame t-1 to t
+            velocity[1:] = out["p"][1:] - out["p"][:-1]
+        feather_b = roto.feather[seed].float().unsqueeze(0).expand(B, -1).clone()
+        animated = RotoShape(points=out["p"], handles_in=out["i"], handles_out=out["o"], feather=feather_b,
+                             canvas_h=H, canvas_w=W, closed=roto.closed, name=roto.name)
+        td = TrackingData(coords=out["p"].clone(), velocity=velocity, confidence=confidence,
+                          canvas_h=H, canvas_w=W)
+        return (animated, td)
+
+    @staticmethod
+    def _klt_motion(g0, g1, cp, ci, co, closed, H, W, method):
+        """Corner features in the (dilated) shape, pyramidal LK both ways, robust transform fit.
+        Returns (A, b, confidence) or None when too few features survive."""
+        import cv2
+        import numpy as np
+        need = {"translate": 1, "similarity": 2, "affine": 3}[method]
+        if closed and cp.shape[0] >= 3:
+            poly = splines.shape_to_polyline(cp[None], ci[None], co[None], closed=True, samples_per_segment=8)
+            m = splines.rasterize_polygon_sdf(poly, H, W, feather=0.0, closed=True)[0]
+            mask = (m > 0.5).numpy().astype(np.uint8) * 255
+            ext = (poly[0].max(0).values - poly[0].min(0).values).max().item()
+        else:
+            mask = np.zeros((H, W), np.uint8)
+            for x, y in cp.round().long().tolist():
+                if 0 <= x < W and 0 <= y < H:
+                    mask[y, x] = 255
+            ext = float((cp.max(0).values - cp.min(0).values).max().item()) if cp.shape[0] > 1 else 16.0
+        r = int(max(4, min(32, 0.1 * ext + 4)))   # the outline's corners sit ON the edge: widen the region
+        mask = cv2.dilate(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+        p0 = cv2.goodFeaturesToTrack(g0, maxCorners=400, qualityLevel=0.01, minDistance=4, mask=mask, blockSize=5)
+        if p0 is None or len(p0) < need:
+            return None
+        lk = dict(winSize=(21, 21), maxLevel=4, criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 30, 0.01))
+        p1, st1, _ = cv2.calcOpticalFlowPyrLK(g0, g1, p0, None, **lk)
+        if p1 is None:
+            return None
+        p0r, st2, _ = cv2.calcOpticalFlowPyrLK(g1, g0, p1, None, **lk)
+        fb = np.linalg.norm((p0r - p0).reshape(-1, 2), axis=1)
+        good = (st1.reshape(-1) == 1) & (st2.reshape(-1) == 1) & (fb < 1.0)
+        if int(good.sum()) < need:
+            return None
+        src = torch.from_numpy(p0.reshape(-1, 2)[good]).float()
+        dst = torch.from_numpy(p1.reshape(-1, 2)[good]).float()
+        A, b, inl = roto_ops.fit_transform(src, dst, torch.ones(src.shape[0]), method)
+        return A, b, float(inl) * min(1.0, float(good.sum()) / max(1, len(p0)) * 2.0)
+
+    @staticmethod
+    def _fit_shape_motion(f, occ, cp, ci, co, closed, H, W, method):
+        """Flow samples inside the shape (plus its points) -> robust transform."""
+        sh = RotoShape(points=cp[None], handles_in=ci[None], handles_out=co[None],
+                       feather=torch.zeros(1, cp.shape[0]), canvas_h=H, canvas_w=W, closed=closed)
+        src = [cp]
+        if closed and cp.shape[0] >= 3:
+            poly = splines.shape_to_polyline(sh.points, sh.handles_in, sh.handles_out, closed=True,
+                                             samples_per_segment=8)
+            lo = poly[0].min(0).values.floor().clamp(min=0)
+            hi = poly[0].max(0).values.ceil()
+            x0, y0 = int(lo[0]), int(lo[1])
+            x1, y1 = min(W - 1, int(hi[0])), min(H - 1, int(hi[1]))
+            if x1 > x0 and y1 > y0:
+                stride = max(1, int(math.sqrt((x1 - x0 + 1) * (y1 - y0 + 1) / 4000.0)))
+                m = splines.rasterize_polygon_sdf(poly, H, W, feather=0.0, closed=True)[0]
+                ys, xs = torch.meshgrid(torch.arange(y0, y1 + 1, stride), torch.arange(x0, x1 + 1, stride),
+                                        indexing="ij")
+                inside = m[ys, xs] > 0.5
+                if inside.any():
+                    src.append(torch.stack([xs[inside], ys[inside]], 1).float())
+        src = torch.cat(src, 0)
+        disp = roto_ops.sample_field(f, src)
+        w = torch.ones(src.shape[0])
+        if occ is not None:
+            w = (1.0 - roto_ops.sample_field(occ, src)[:, 0]).clamp(0, 1)
+        A, b, inl = roto_ops.fit_transform(src, src + disp, w, method)
+        return A, b, inl
 
     @staticmethod
     def _sample_flow(flow_2hw: torch.Tensor, pts_n2: torch.Tensor) -> torch.Tensor:
@@ -390,11 +583,17 @@ class RotoShapeRenderer:
             "optional": {
                 "flow": ("FLOW_FIELD", {"tooltip": "Optional flow used to drive directional motion blur."}),
                 "motion_blur_strength": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 4.0, "step": 0.05, "tooltip": "Multiplier on flow vectors for the directional blur amount."}),
+                # L7.10 (appended; defaults = the output before L7.10, bit for bit)
+                "feather_mode": (("uniform", "per_point"), {"default": "uniform", "tooltip": "uniform: one feather for the whole shape (the override, else the mean of the per-point feathers) - as before. per_point: every point's own feather (set per point in the roto editor), blended along each segment; the falloff at a pixel comes from the nearest point of the outline. A feather_override >= 0 still wins."}),
+                "shutter": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 4.0, "step": 0.05, "tooltip": "Shape motion blur: shutter length in frames (0.5 = 180 degrees). The shape is rendered at shutter_samples times inside the interval (points, handles and feather interpolated between frames) and averaged. 0 = off (exactly the unblurred mask)."}),
+                "shutter_samples": ("INT", {"default": 8, "min": 1, "max": 64, "tooltip": "Shape renders averaged per frame when shutter > 0. More = smoother blur, slower (cost x samples)."}),
+                "shutter_offset": (("centred", "start", "end"), {"default": "centred", "tooltip": "Where the shutter interval sits around the frame: centred on it, starting at it, or ending at it."}),
             },
         }
 
     def execute(self, roto: RotoShape, samples_per_segment: int, feather_override: float,
-                flow=None, motion_blur_strength: float = 0.0):
+                flow=None, motion_blur_strength: float = 0.0, feather_mode: str = "uniform",
+                shutter: float = 0.0, shutter_samples: int = 8, shutter_offset: str = "centred"):
         # A shape with NO POINTS covers nothing - that is an empty mask at the
         # requested canvas size, not an error. Previously this reached
         # shape_to_polyline and died reshaping an empty tensor to (N,2)
@@ -405,6 +604,11 @@ class RotoShapeRenderer:
         if n_pts == 0:
             t = int(roto.points.shape[0]) if roto.points.ndim >= 3 else 1
             return (torch.zeros(max(1, t), roto.canvas_h, roto.canvas_w, dtype=torch.float32),)
+
+        if feather_mode == "per_point" or (shutter > 0 and roto.T > 1):
+            mask = self._render_l710(roto, samples_per_segment, feather_override, feather_mode,
+                                     float(shutter), int(shutter_samples), shutter_offset)
+            return (self._flow_blur(mask, flow, motion_blur_strength).clamp(0, 1),)
 
         polyline = splines.shape_to_polyline(
             roto.points, roto.handles_in, roto.handles_out,
@@ -430,6 +634,43 @@ class RotoShapeRenderer:
             mask = blurred.squeeze(1)
         return (mask.clamp(0, 1),)
 
+    @staticmethod
+    def _flow_blur(mask, flow, strength):
+        if flow is None or strength <= 0 or mask.shape[0] <= 1:
+            return mask
+        T = mask.shape[0]
+        blurred = mask.clone().unsqueeze(1)
+        for t in range(min(T, flow.flow_fwd.shape[0] + 1) - 1):
+            f = flow.flow_fwd[t] * strength
+            blurred[t:t + 1] = blur.directional_blur(blurred[t:t + 1], f[0:1].unsqueeze(0), f[1:2].unsqueeze(0),
+                                                     samples=8)
+        return blurred.squeeze(1)
+
+    @staticmethod
+    def _render_l710(roto, sps, feather_override, feather_mode, shutter, samples, offset):
+        """Per-point feather and/or shutter-sampled shape motion blur."""
+        H, W, T = roto.canvas_h, roto.canvas_w, roto.T
+        if feather_mode != "per_point":
+            # uniform = ONE value for the whole shape (mean over all frames), as the legacy path
+            u = feather_override if feather_override >= 0 else (
+                float(roto.feather.mean().item()) if roto.feather.numel() else 0.0)
+            feather_override = u
+        def render(p, i, o, fe):
+            return roto_ops.rasterize_shape(p[None], i[None], o[None], fe[None], H, W, roto.closed, sps,
+                                            feather_mode, feather_override)[0]
+        out = torch.zeros(T, H, W, dtype=torch.float32)
+        for t in range(T):
+            if shutter <= 0 or T == 1:
+                out[t] = render(roto.points[t], roto.handles_in[t], roto.handles_out[t], roto.feather[t])
+                continue
+            acc = torch.zeros(H, W, dtype=torch.float32)
+            taus = roto_ops.shutter_times(t, shutter, samples, offset)
+            for tau in taus:
+                acc += render(roto_ops.lerp_frames(roto.points, tau), roto_ops.lerp_frames(roto.handles_in, tau),
+                              roto_ops.lerp_frames(roto.handles_out, tau), roto_ops.lerp_frames(roto.feather, tau))
+            out[t] = acc / len(taus)
+        return out
+
 
 # ---------------- Roto Shape To Diffusion Guidance ----------------
 
@@ -441,9 +682,9 @@ class RotoShapeToDiffusionGuidance:
     DESCRIPTION = "Convert a roto shape into hard, soft, and latent-resolution masks plus SAM-style box+point prompts as JSON."
     CATEGORY = "NukeMax/Roto"
     FUNCTION = "execute"
-    RETURN_TYPES = ("MASK", "MASK", "MASK", "STRING")
-    RETURN_NAMES = ("mask_hard", "mask_soft", "mask_latent", "sam_prompts_json")
-    OUTPUT_TOOLTIPS = ("Hard binary roto mask at canvas resolution.", "Soft Gaussian-feathered roto mask for inpainting.", "Roto mask downsampled to latent resolution.", "JSON list of per-frame SAM prompts (boxes, points, labels).")
+    RETURN_TYPES = ("MASK", "MASK", "MASK", "STRING", "STRING")
+    RETURN_NAMES = ("mask_hard", "mask_soft", "mask_latent", "sam_prompts_json", "svg")
+    OUTPUT_TOOLTIPS = ("Hard binary roto mask at canvas resolution.", "Soft Gaussian-feathered roto mask for inpainting.", "Roto mask downsampled to latent resolution.", "JSON list of per-frame SAM prompts (boxes, points, labels).", "The shape as SVG text (L7.10): one cubic <path> per frame, per-point feather kept as data-feather. Save it as .svg for Illustrator / Inkscape / Nuke, or load it back with Roto Shape From File.")
 
 
     @classmethod
@@ -488,7 +729,8 @@ class RotoShapeToDiffusionGuidance:
                 "points": [[cx, cy]],
                 "labels": [1],
             })
-        return (hard.clamp(0, 1), soft, latent.clamp(0, 1), json.dumps(prompts))
+        from ...core import roto_svg
+        return (hard.clamp(0, 1), soft, latent.clamp(0, 1), json.dumps(prompts), roto_svg.roto_shape_to_svg(roto))
 
 
 # ---------------- Roto Keyframe Interpolator ----------------
@@ -564,9 +806,41 @@ class RotoKeyframeInterp:
             out_hout[f]    = roto.handles_out[a] * (1 - te) + roto.handles_out[b] * te
             out_feather[f] = roto.feather[a] * (1 - te) + roto.feather[b] * te
 
+        keyed = getattr(roto, "keyed", None)
+        if keyed is not None and not bool(keyed.all()):
+            # L7.10 per-point keyframes: every point tweens between ITS OWN keys only.
+            out_pts, out_hin, out_hout, out_feather = self._per_point(roto, kf, Tout, ease)
+
         return (RotoShape(points=out_pts, handles_in=out_hin, handles_out=out_hout,
                           feather=out_feather, canvas_h=roto.canvas_h, canvas_w=roto.canvas_w,
                           closed=roto.closed, name=roto.name),)
+
+    @staticmethod
+    def _per_point(roto, kf, Tout, ease):
+        keyed = roto.keyed.bool()
+        Tin, N = keyed.shape
+        res = []
+        for src in (roto.points, roto.handles_in, roto.handles_out, roto.feather):
+            dense = torch.zeros((Tout,) + tuple(src.shape[1:]), dtype=src.dtype)
+            for n in range(N):
+                ks = [k for k in range(Tin) if bool(keyed[k, n])]
+                if not ks:
+                    ks = list(range(Tin))
+                times = [kf[k] for k in ks]
+                for f in range(Tout):
+                    if f <= times[0]:
+                        dense[f, n] = src[ks[0], n]
+                    elif f >= times[-1]:
+                        dense[f, n] = src[ks[-1], n]
+                    else:
+                        for j in range(len(ks) - 1):
+                            if times[j] <= f <= times[j + 1]:
+                                span = max(1, times[j + 1] - times[j])
+                                te = ease((f - times[j]) / span)
+                                dense[f, n] = src[ks[j], n] * (1 - te) + src[ks[j + 1], n] * te
+                                break
+            res.append(dense)
+        return tuple(res)
 
 
 from .roto_stack import (

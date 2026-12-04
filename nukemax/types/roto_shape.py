@@ -27,6 +27,10 @@ class RotoShape:
     closed: bool = True
     # Optional name / id for multi-shape compositions in the future.
     name: str = ""
+    # L7.10 (optional): (T, N) bool - which points carry a KEY on each frame
+    # (per-point keyframes). None = every point is keyed on every frame, which
+    # is what every shape before L7.10 meant; consumers treat None that way.
+    keyed: Optional[torch.Tensor] = None
 
     def __post_init__(self) -> None:
         # Validate shapes consistently.
@@ -39,6 +43,8 @@ class RotoShape:
             assert t.shape == (T, N, 2), f"{tname} must be (T,N,2)"
         assert self.feather.shape == (T, N), "feather must be (T,N)"
         assert self.canvas_h > 0 and self.canvas_w > 0
+        if self.keyed is not None:
+            assert tuple(self.keyed.shape) == (T, N), "keyed must be (T,N)"
 
     @property
     def T(self) -> int:
@@ -58,6 +64,7 @@ class RotoShape:
             canvas_w=self.canvas_w,
             closed=self.closed,
             name=self.name,
+            keyed=None if self.keyed is None else self.keyed.to(device),
         )
 
     @classmethod

@@ -18,6 +18,8 @@ import {
   installZoomRepaint,
 } from "../../c2c_ui/index.js";
 import * as G from "./roto_geom.js";
+import * as RS from "./roto_svg.js";
+import { mountCurveViewer } from "../curve/curve_viewer.js";
 
 const NODE_NAME = "NukeMax_RotoSplineEditor";
 const ST = "_nmRoto";
@@ -59,12 +61,17 @@ function readState(text) {
     const cf = Math.floor(+data.currentFrame || 0);
     const frames = Array.isArray(data.frames) ? data.frames : [{ points: [], in: [], out: [], feather: [] }];
     return {
-      frames: frames.map((f) => ({
-        points: Array.isArray(f.points) ? f.points.map((p) => [+p[0], +p[1]]) : [],
-        in: Array.isArray(f.in) ? f.in.map((p) => [+p[0], +p[1]]) : [],
-        out: Array.isArray(f.out) ? f.out.map((p) => [+p[0], +p[1]]) : [],
-        feather: Array.isArray(f.feather) ? f.feather.map((v) => +v) : [],
-      })),
+      frames: frames.map((f) => {
+        const fr = {
+          points: Array.isArray(f.points) ? f.points.map((p) => [+p[0], +p[1]]) : [],
+          in: Array.isArray(f.in) ? f.in.map((p) => [+p[0], +p[1]]) : [],
+          out: Array.isArray(f.out) ? f.out.map((p) => [+p[0], +p[1]]) : [],
+          feather: Array.isArray(f.feather) ? f.feather.map((v) => +v) : [],
+        };
+        // L7.10 schema v2: optional per-point keys (absent = all keyed, every v1 save)
+        if (Array.isArray(f.keyed) && f.keyed.some((k) => k === false)) fr.keyed = f.keyed.map((k) => k !== false);
+        return fr;
+      }),
       closed: data.closed !== false,
       canvas: {
         h: +(data.canvas?.h ?? 512),
@@ -79,7 +86,9 @@ function readState(text) {
 }
 
 function writeState(state) {
+  const v2 = state.frames.some((f) => Array.isArray(f.keyed));
   return JSON.stringify({
+    ...(v2 ? { version: 2 } : {}),   // a state without keys stays byte-for-byte v1
     frames: state.frames,
     closed: state.closed,
     canvas: state.canvas,
@@ -101,6 +110,11 @@ function ensureFrameArrays(state, fi) {
   }
   while (f.in.length > f.points.length) {
     f.in.pop(); f.out.pop(); f.feather.pop();
+  }
+  if (Array.isArray(f.keyed)) {
+    while (f.keyed.length < f.points.length) f.keyed.push(true);
+    f.keyed.length = f.points.length;
+    if (f.keyed.every(Boolean)) delete f.keyed;
   }
   return f;
 }
@@ -199,14 +213,24 @@ function drawSpline(ctx, state, frameIdx, cssW, cssH, sel, tool, view) {
   }
   ctx.stroke();
 
+  const keysOn = G.keysApply(state.frames);
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
     const [px, py] = S(p);
     const isSel = i === sel;
     ctx.fillStyle = isSel ? t.warn : t.accent;
+    const hollow = keysOn && !G.isKeyed(f, i);
     ctx.beginPath();
-    ctx.arc(px, py, isSel ? 5 : 4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(px, py, (isSel ? 5 : 4) + (hollow ? 1 : 0), 0, Math.PI * 2);
+    if (hollow) {   // L7.10: not keyed here = interpolated (hollow ring)
+      ctx.fillStyle = t.well;
+      ctx.fill();
+      ctx.strokeStyle = isSel ? t.warn : t.accent;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    } else {
+      ctx.fill();
+    }
     if (isSel && tool === "select") {
       const inn = f.in[i] || p;
       const out = f.out[i] || p;
@@ -308,6 +332,7 @@ function openRotoEditor(node, st) {
   st.editorOpen = true;
 
   let work = cloneState(st.work);
+  G.resolveKeys(work.frames);   // L7.10: un-keyed points always show their interpolated place
   const original = cloneState(st.work);
   let frame = work.currentFrame || 0;
   let sel = -1;
@@ -328,11 +353,15 @@ function openRotoEditor(node, st) {
     shell?.setDirty(true);
   };
 
+  // centre = the stage (roto canvas) over the L7.132 curve viewer
   const centre = document.createElement("div");
-  centre.style.cssText = "width:100%;height:100%;display:flex;align-items:center;justify-content:center;position:relative;";
+  centre.style.cssText = "width:100%;height:100%;display:flex;flex-direction:column;position:relative;min-height:0;";
+  const stageWrap = document.createElement("div");
+  stageWrap.style.cssText = "flex:1 1 auto;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;position:relative;";
   const editCanvas = document.createElement("canvas");
   editCanvas.style.cssText = "display:block;max-width:100%;max-height:100%;cursor:crosshair;touch-action:none;";
-  centre.appendChild(editCanvas);
+  stageWrap.appendChild(editCanvas);
+  centre.appendChild(stageWrap);
   // Nodes 2.0 routes the wheel only to a [data-capture-wheel] element that contains the focused element
   centre.setAttribute("data-capture-wheel", "true");
   centre.tabIndex = -1;
@@ -341,7 +370,20 @@ function openRotoEditor(node, st) {
   const frameLabel = statusLine();
   const closedLine = statusLine();
 
-  let xRow, yRow, featherRow, pointHint, pointFields;
+  let xRow, yRow, featherRow, pointHint, pointFields, keyBtn, keyNote;
+  let curve = null, curvesBtn = null;
+  function syncCurvesBtn() {
+    if (!curvesBtn || !curve) return;
+    curvesBtn.setAttribute("aria-pressed", curve.visible() ? "true" : "false");
+    curvesBtn.style.borderColor = curve.visible() ? "var(--cu-accent,#b494ff)" : "";
+  }
+
+  // L7.10: an edit on a point keys it on this frame (Nuke autokey), then every
+  // un-keyed point everywhere is re-interpolated, so the editor shows what renders.
+  function autoKey(f, idx) {
+    if (G.keysApply(work.frames) && work.frames.some((fr) => Array.isArray(fr.keyed))) G.setKeyed(f, idx, true);
+    G.resolveKeys(work.frames);
+  }
 
   function syncFields() {
     const f = ensureFrameArrays(work, frame);
@@ -367,6 +409,15 @@ function openRotoEditor(node, st) {
       featherRow.querySelector("input[type=range]").value = String(fv);
       featherRow.querySelector("input[type=number]").value = String(fv);
     }
+    if (keyBtn && p) {
+      const on = G.isKeyed(f, sel);
+      const ok = G.keysApply(work.frames) && work.frames.length > 1;
+      const lbl = keyBtn.querySelector("span:last-child") || keyBtn;
+      lbl.textContent = on ? "◆ Keyed on this frame" : "◇ Interpolated (not keyed)";
+      keyBtn.disabled = !ok;
+      keyNote.setText(ok ? (on ? "Click to let this point follow its other keys" : "Move it (or click) to key it here")
+        : (work.frames.length < 2 ? "Per-point keys need 2+ frames" : "Per-point keys need the same point count on every frame"));
+    }
     closedLine.setText(readoutText(work, frame));
   }
 
@@ -384,13 +435,14 @@ function openRotoEditor(node, st) {
       if (!f.in[sel]) f.in[sel] = [...f.points[sel]];
       if (!f.out[sel]) f.out[sel] = [...f.points[sel]];
     }
+    autoKey(f, sel);
     repaint();
     syncFields();
   }
 
   function repaint() {
-    const cssW = Math.max(320, centre.clientWidth || 640);
-    const cssH = Math.max(240, centre.clientHeight || 480);
+    const cssW = Math.max(320, stageWrap.clientWidth || 640);
+    const cssH = Math.max(240, stageWrap.clientHeight || 480);
     const ctx = setupCanvas(editCanvas, cssW, cssH);
     base = G.fitBase(cssW, cssH, work.canvas.w, work.canvas.h);
     view = G.makeFitView(cssW, cssH, work.canvas.w, work.canvas.h, zoom, panX, panY);
@@ -400,6 +452,7 @@ function openRotoEditor(node, st) {
     frameLabel.setText(`frame ${frame + 1} / ${work.frames.length} · ${readoutText(work, frame)}${zt}`);
     if (!info.count) frameLabel.setText("No points — use Add or click the canvas");
     syncFields();
+    curve?.repaint();
   }
 
   function stepFrame(d) {
@@ -407,7 +460,8 @@ function openRotoEditor(node, st) {
     if (!n) return;
     frame = (frame + d + n) % n;
     work.currentFrame = frame;
-    sel = -1;
+    // L7.132: keep the selected point across frames (its curves stay in the curve panel)
+    if (sel >= frameOf(work, frame).points.length) sel = -1;
     repaint();
   }
 
@@ -421,7 +475,20 @@ function openRotoEditor(node, st) {
   xRow = sliderRow("x", { min: 0, max: work.canvas.w, step: 0.5, value: 0, onChange: (v) => onField("x", v) });
   yRow = sliderRow("y", { min: 0, max: work.canvas.h, step: 0.5, value: 0, onChange: (v) => onField("y", v) });
   featherRow = sliderRow("feather", { min: 0, max: 64, step: 0.5, value: 0, onChange: (v) => onField("feather", v) });
-  pointFields.append(xRow, yRow, featherRow);
+  keyBtn = button("◆ Keyed on this frame", {
+    block: true,
+    onClick: () => {
+      if (sel < 0 || !G.keysApply(work.frames) || work.frames.length < 2) return;
+      const f = ensureFrameArrays(work, frame);
+      pushUndo(writeState(work));
+      G.setKeyed(f, sel, !G.isKeyed(f, sel));
+      G.resolveKeys(work.frames);
+      repaint();
+    },
+  });
+  keyBtn.dataset.nmRotoKey = "1";
+  keyNote = statusLine();
+  pointFields.append(xRow, yRow, featherRow, keyBtn, keyNote.el);
 
   const rightBody = document.createElement("div");
   rightBody.style.display = "flex";
@@ -500,16 +567,121 @@ function openRotoEditor(node, st) {
     },
   });
 
+  // L7.10 per-point keys: key / un-key every point of this frame at once
+  const keyRow = document.createElement("div");
+  keyRow.style.display = "flex";
+  keyRow.style.gap = "6px";
+  const setFrameKeys = (on) => {
+    if (!G.keysApply(work.frames) || work.frames.length < 2) {
+      svgStatus.setText("Per-point keys need 2+ frames with the same point count");
+      return;
+    }
+    pushUndo(writeState(work));
+    const f = ensureFrameArrays(work, frame);
+    for (let i = 0; i < f.points.length; i++) G.setKeyed(f, i, on);
+    G.resolveKeys(work.frames);
+    repaint();
+  };
+  keyRow.append(button("Key all", { onClick: () => setFrameKeys(true) }),
+    button("Unkey all", { onClick: () => setFrameKeys(false) }));
+
+  // L7.10 SVG import / export (client side; the backend reads .svg in Roto Shape From File)
+  const svgStatus = statusLine();
+  const fileIn = document.createElement("input");
+  fileIn.type = "file";
+  fileIn.accept = ".svg,image/svg+xml";
+  fileIn.style.display = "none";
+  fileIn.addEventListener("change", async () => {
+    const file = fileIn.files?.[0];
+    fileIn.value = "";
+    if (!file) return;
+    try {
+      const got = RS.svgToFrames(await file.text(), 0);
+      pushUndo(writeState(work));
+      const empty = work.frames.every((f) => !f.points.length);
+      if (got.multi) {   // our own export: every frame, its canvas and open / closed state
+        work.frames = got.frames;
+        work.canvas = got.canvas;
+        work.closed = got.closed;
+        frame = 0;
+      } else {
+        work.frames[frame] = got.frames[0];
+        if (empty) { work.canvas = got.canvas; work.closed = got.closed; }
+      }
+      work.currentFrame = frame;
+      sel = -1;
+      zoom = 1; panX = 0; panY = 0;
+      svgStatus.setText(got.multi ? `Imported ${got.frames.length} frames` :
+        `Imported 1 shape of ${got.count} (${got.frames[0].points.length} points)`);
+      repaint();
+    } catch (e) {
+      svgStatus.setText(`SVG not imported: ${e?.message || e}`);
+    }
+  });
+  const svgRow = document.createElement("div");
+  svgRow.style.display = "flex";
+  svgRow.style.gap = "6px";
+  svgRow.append(
+    button("Import SVG", { onClick: () => fileIn.click() }),
+    button("Export SVG", {
+      onClick: () => {
+        try {
+          const blob = new Blob([RS.stateToSvg(work)], { type: "image/svg+xml" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = "roto_shape.svg";
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+          svgStatus.setText(`Exported ${work.frames.length} frame${work.frames.length === 1 ? "" : "s"}`);
+        } catch (e) {
+          svgStatus.setText(`SVG not exported: ${e?.message || e}`);
+        }
+      },
+    }),
+    fileIn,
+  );
+
   const leftBody = document.createElement("div");
   leftBody.style.display = "flex";
   leftBody.style.flexDirection = "column";
   leftBody.style.gap = "8px";
   leftBody.append(
     section("Tools", tools),
-    section("Frame", navRow, frameLabel.el),
+    section("Frame", navRow, keyRow, frameLabel.el),
     toggleClosed,
     clearFrame,
+    section("SVG", svgRow, svgStatus.el),
   );
+
+  // L7.132 curve viewer: the selected point's x / y / feather over time
+  curve = mountCurveViewer({
+    getWork: () => work,
+    getFrame: () => frame,
+    getSel: () => sel,
+    setFrame: (t) => {
+      const n = work.frames.length;
+      if (!n) return;
+      frame = Math.min(Math.max(0, t), n - 1);
+      work.currentFrame = frame;
+      if (sel >= frameOf(work, frame).points.length) sel = -1;   // keep the point selected across frames
+      repaint();
+    },
+    commit: (_label, fn) => {
+      pushUndo(writeState(work));
+      fn(work.frames);
+      repaint();
+    },
+    focus: () => centre.focus?.({ preventScroll: true }),
+  });
+  centre.appendChild(curve.el);
+  curve.setVisible(work.frames.length > 1);
+  curvesBtn = button("Curves", {
+    onClick: () => { curve.setVisible(!curve.visible()); syncCurvesBtn(); requestAnimationFrame(() => repaint()); },
+  });
+  curvesBtn.dataset.nmRotoCurves = "1";
+  syncCurvesBtn();
+  keyRow.appendChild(curvesBtn);
 
   const local = (ev) => {
     const r = editCanvas.getBoundingClientRect();
@@ -607,6 +779,7 @@ function openRotoEditor(node, st) {
       if (f.in[sel]) { f.in[sel][0] += dx; f.in[sel][1] += dy; }
       if (f.out[sel]) { f.out[sel][0] += dx; f.out[sel][1] += dy; }
     }
+    autoKey(f, sel);
     repaint();
     ev.preventDefault();
   };
@@ -638,6 +811,7 @@ function openRotoEditor(node, st) {
   const typingIn = (t) => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""));
   const onKeyDown = (ev) => {
     if (typingIn(ev.target)) return;
+    curve?.keyDown(ev);
     if (ev.code === "Space") {
       if (!spaceDown) { spaceDown = true; if (!drag) editCanvas.style.cursor = "grab"; }
       ev.preventDefault();
@@ -650,6 +824,7 @@ function openRotoEditor(node, st) {
     }
   };
   const onKeyUp = (ev) => {
+    curve?.keyUp(ev);
     if (ev.code !== "Space") return;
     spaceDown = false;
     if (!drag) editCanvas.style.cursor = "crosshair";
@@ -662,7 +837,7 @@ function openRotoEditor(node, st) {
   editCanvas.addEventListener("lostpointercapture", onUp);
   editCanvas.addEventListener("contextmenu", onContextMenu);
   editCanvas.addEventListener("dblclick", onDblClick);
-  centre.addEventListener("wheel", onWheel, { passive: false });
+  stageWrap.addEventListener("wheel", onWheel, { passive: false });
   // Keys are attached to the editor overlay once it exists (below): the shell
   // stops keydown / keyup bubbling AT the overlay, so a document listener
   // never saw Delete, Backspace or Space (measured live, L7.09).
@@ -670,7 +845,7 @@ function openRotoEditor(node, st) {
   let resizeObs = null;
   if (typeof ResizeObserver !== "undefined") {
     resizeObs = new ResizeObserver(() => repaint());
-    resizeObs.observe(centre);
+    resizeObs.observe(stageWrap);
   }
 
   shell = openEditor({
@@ -682,6 +857,8 @@ function openRotoEditor(node, st) {
       "Add tool: click to place points · click the curve to insert one",
       "Ctrl-drag a point pulls out its tangent · drag a handle: Alt breaks it, Shift keeps it straight",
       "Right-click or Delete removes a point",
+      "Hollow point = not keyed on this frame (interpolated); moving it keys it",
+      "Curves: click a key to jump · drag a key in time · wheel zoom (Shift: values) · double-click fits",
       "Wheel zoom · middle- or Space-drag pan · double-click fits",
       "Ctrl+Z undo",
     ],
@@ -719,7 +896,8 @@ function openRotoEditor(node, st) {
       editCanvas.removeEventListener("lostpointercapture", onUp);
       editCanvas.removeEventListener("contextmenu", onContextMenu);
       editCanvas.removeEventListener("dblclick", onDblClick);
-      centre.removeEventListener("wheel", onWheel);
+      stageWrap.removeEventListener("wheel", onWheel);
+      curve?.destroy();
       keyHost?.removeEventListener("keydown", onKeyDown);
       keyHost?.removeEventListener("keyup", onKeyUp);
       try { resizeObs?.disconnect(); } catch (_e) { /* ignore */ }

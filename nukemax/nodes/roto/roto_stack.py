@@ -18,6 +18,7 @@ from typing import Optional
 import torch
 
 from ...core import blur, splines
+from ...core import roto_ops
 from ...types import RotoShape
 from ...utils.resilience import resilient
 from ..._is_changed_util import hash_args_and_kwargs
@@ -28,7 +29,7 @@ _MAX_LAYERS = 6
 
 
 def _rasterize(shape: RotoShape, samples_per_segment: int, feather_override: float,
-               canvas_h: int, canvas_w: int) -> torch.Tensor:
+               canvas_h: int, canvas_w: int, feather_mode: str = "uniform") -> torch.Tensor:
     """Rasterize a single shape onto a (T,H,W) float32 mask. Re-uses the
     shape's own canvas if it matches; otherwise scales the points.
     """
@@ -43,6 +44,11 @@ def _rasterize(shape: RotoShape, samples_per_segment: int, feather_override: flo
         pts = shape.points * s
         hi = shape.handles_in * s
         ho = shape.handles_out * s
+    if feather_mode == "per_point" and feather_override < 0:
+        # L7.10: per-point feather (in the shape's own pixels, scaled like the points)
+        fs = 1.0 if (shape.canvas_h == canvas_h and shape.canvas_w == canvas_w) else             0.5 * (canvas_w / float(shape.canvas_w) + canvas_h / float(shape.canvas_h))
+        return roto_ops.rasterize_shape(pts, hi, ho, shape.feather * fs, canvas_h, canvas_w, shape.closed,
+                                        samples_per_segment, "per_point", -1.0)
     polyline = splines.shape_to_polyline(
         pts, hi, ho, closed=shape.closed, samples_per_segment=samples_per_segment,
     )
@@ -107,6 +113,8 @@ class RotoShapeStack:
             opt[f"feather_{i}"] = ("FLOAT", {"default": -1.0, "min": -1.0, "max": 256.0, "step": 0.1,
                                              "tooltip": f"Feather override for layer {i}; <0 uses the shape's per-vertex mean."})
             opt[f"invert_{i}"] = ("BOOLEAN", {"default": False, "tooltip": f"Invert layer {i} (1 - mask) before combining."})
+        # L7.10 (appended last): per-point feather for every layer without a feather override
+        opt["feather_mode"] = (("uniform", "per_point"), {"default": "uniform", "tooltip": "uniform: a layer without a feather override uses the mean of its per-point feathers (as before). per_point: each point's own feather, blended along the outline."})
         return {"required": req, "optional": opt}
 
     def execute(self, shape_1: RotoShape, samples_per_segment: int, global_blur_px: float, **kwargs):
@@ -123,7 +131,8 @@ class RotoShapeStack:
             feather = float(kwargs.get(f"feather_{i}", -1.0))
             invert = bool(kwargs.get(f"invert_{i}", False))
 
-            layer = _rasterize(shp, samples_per_segment, feather, canvas_h, canvas_w)
+            layer = _rasterize(shp, samples_per_segment, feather, canvas_h, canvas_w,
+                               str(kwargs.get("feather_mode", "uniform")))
             if invert:
                 layer = 1.0 - layer
             if opacity != 1.0:
