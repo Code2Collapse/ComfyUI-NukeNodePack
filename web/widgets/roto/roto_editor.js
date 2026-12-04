@@ -142,12 +142,22 @@ function drawSpline(ctx, state, frameIdx, cssW, cssH, sel, tool, view) {
   ctx.fillStyle = t.well;
   ctx.fillRect(0, 0, cssW, cssH);
 
+  // checkered artboard = the roto canvas itself (letterboxed in the editor)
+  const [ax0, ay0] = S([0, 0]);
+  const [ax1, ay1] = S([cw, ch]);
+  const bx0 = Math.max(0, ax0), by0 = Math.max(0, ay0);
+  const bx1 = Math.min(cssW, ax1), by1 = Math.min(cssH, ay1);
   const tile = 24;
-  for (let ty = 0; ty < cssH; ty += tile) {
-    for (let tx = 0; tx < cssW; tx += tile) {
-      ctx.fillStyle = (((tx + ty) / tile) % 2 === 0) ? "#15151d" : "#1a1a24";
-      ctx.fillRect(tx, ty, Math.min(tile, cssW - tx), Math.min(tile, cssH - ty));
+  for (let ty = by0; ty < by1; ty += tile) {
+    for (let tx = bx0; tx < bx1; tx += tile) {
+      ctx.fillStyle = ((Math.round((tx - bx0 + ty - by0) / tile)) % 2 === 0) ? "#15151d" : "#1a1a24";
+      ctx.fillRect(tx, ty, Math.min(tile, bx1 - tx), Math.min(tile, by1 - ty));
     }
+  }
+  if (view) {   // editor only: frame edge (the node preview IS the artboard)
+    ctx.strokeStyle = t.grid;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(ax0 + 0.5, ay0 + 0.5, ax1 - ax0 - 1, ay1 - ay0 - 1);
   }
 
   const f = ensureFrameArrays(state, frameIdx);
@@ -305,6 +315,7 @@ function openRotoEditor(node, st) {
   let drag = null;
   let zoom = 1, panX = 0, panY = 0;   // editor view; screen = model * base * zoom + pan
   let view = null;                    // the transform the last repaint drew with
+  let base = { s: 1, ox: 0, oy: 0 };  // letterbox fit of the artboard (zoom 1, no pan)
   let spaceDown = false;
   const undoStack = [];
   const redoStack = [];
@@ -381,8 +392,10 @@ function openRotoEditor(node, st) {
     const cssW = Math.max(320, centre.clientWidth || 640);
     const cssH = Math.max(240, centre.clientHeight || 480);
     const ctx = setupCanvas(editCanvas, cssW, cssH);
-    view = G.makeView(cssW, cssH, work.canvas.w, work.canvas.h, zoom, panX, panY);
+    base = G.fitBase(cssW, cssH, work.canvas.w, work.canvas.h);
+    view = G.makeFitView(cssW, cssH, work.canvas.w, work.canvas.h, zoom, panX, panY);
     const info = drawSpline(ctx, work, frame, cssW, cssH, sel, tool, view);
+    syncClosedLabel();
     const zt = zoom === 1 && !panX && !panY ? "" : ` · ${Math.round(zoom * 100)}%`;
     frameLabel.setText(`frame ${frame + 1} / ${work.frames.length} · ${readoutText(work, frame)}${zt}`);
     if (!info.count) frameLabel.setText("No points — use Add or click the canvas");
@@ -467,11 +480,15 @@ function openRotoEditor(node, st) {
     onClick: () => {
       pushUndo(writeState(work));
       work.closed = !work.closed;
-      const lbl = toggleClosed.querySelector("span:last-child") || toggleClosed;
-      lbl.textContent = work.closed ? "Closed spline" : "Open spline";
       repaint();
     },
   });
+  // repaint() calls this: undo / redo restore `closed` too, and the label went stale
+  function syncClosedLabel() {
+    const lbl = toggleClosed.querySelector("span:last-child") || toggleClosed;
+    const want = work.closed ? "Closed spline" : "Open spline";
+    if (lbl.textContent !== want) lbl.textContent = want;
+  }
 
   const clearFrame = button("Clear frame", {
     danger: true,
@@ -515,7 +532,8 @@ function openRotoEditor(node, st) {
       return;
     }
 
-    const hit = G.hitTest(f, view, mx, my, HIT_PX, tool === "select" ? sel : -1);
+    // handles only for a left-button Select-tool grab; right-click / Delete tool aim at points
+    const hit = G.hitTest(f, view, mx, my, HIT_PX, tool === "select" && ev.button === 0 ? sel : -1);
 
     if (ev.button === 2 || (ev.button === 0 && tool === "delete")) {
       if (hit.kind === "point") {
@@ -544,7 +562,9 @@ function openRotoEditor(node, st) {
 
     if (hit.kind) {
       sel = hit.idx;
-      drag = { kind: hit.kind, snap: writeState(work), moved: false };
+      // Ctrl / Cmd + drag on a point pulls its tangent out (new points have collapsed handles)
+      const kind = hit.kind === "point" && (ev.ctrlKey || ev.metaKey) ? "out" : hit.kind;
+      drag = { kind, snap: writeState(work), moved: false, symmetric: kind !== hit.kind };
       editCanvas.setPointerCapture?.(ev.pointerId);
     } else {
       // a click on the curve inserts a point there without changing the shape
@@ -578,7 +598,7 @@ function openRotoEditor(node, st) {
     drag.moved = true;
     if (drag.kind === "in" || drag.kind === "out") {
       // Alt breaks the tangent (only this handle moves); Shift keeps it horizontal / vertical
-      G.moveHandle(f, sel, drag.kind, x, y, { breakTangent: ev.altKey, constrain: ev.shiftKey });
+      G.moveHandle(f, sel, drag.kind, x, y, { breakTangent: ev.altKey, constrain: ev.shiftKey, symmetric: !!drag.symmetric });
     } else {
       const dx = x - f.points[sel][0];
       const dy = y - f.points[sel][1];
@@ -604,7 +624,7 @@ function openRotoEditor(node, st) {
     ev.stopPropagation();
     if (!view) return;
     const [mx, my] = local(ev);
-    ({ zoom, panX, panY } = G.zoomAt(zoom, panX, panY, ev.deltaY < 0 ? 1.15 : 1 / 1.15, mx, my));
+    ({ zoom, panX, panY } = G.zoomAt(zoom, panX, panY, ev.deltaY < 0 ? 1.15 : 1 / 1.15, mx - base.ox, my - base.oy));
     repaint();
   };
   const onDblClick = (ev) => {   // double-click empty space: back to fit
@@ -643,9 +663,9 @@ function openRotoEditor(node, st) {
   editCanvas.addEventListener("contextmenu", onContextMenu);
   editCanvas.addEventListener("dblclick", onDblClick);
   centre.addEventListener("wheel", onWheel, { passive: false });
-  // the editor is a modal overlay: while it is open its keys belong to it
-  document.addEventListener("keydown", onKeyDown);
-  document.addEventListener("keyup", onKeyUp);
+  // Keys are attached to the editor overlay once it exists (below): the shell
+  // stops keydown / keyup bubbling AT the overlay, so a document listener
+  // never saw Delete, Backspace or Space (measured live, L7.09).
 
   let resizeObs = null;
   if (typeof ResizeObserver !== "undefined") {
@@ -660,7 +680,7 @@ function openRotoEditor(node, st) {
     centre,
     hints: [
       "Add tool: click to place points · click the curve to insert one",
-      "Drag a handle: Alt breaks the tangent, Shift keeps it straight",
+      "Ctrl-drag a point pulls out its tangent · drag a handle: Alt breaks it, Shift keeps it straight",
       "Right-click or Delete removes a point",
       "Wheel zoom · middle- or Space-drag pan · double-click fits",
       "Ctrl+Z undo",
@@ -700,12 +720,16 @@ function openRotoEditor(node, st) {
       editCanvas.removeEventListener("contextmenu", onContextMenu);
       editCanvas.removeEventListener("dblclick", onDblClick);
       centre.removeEventListener("wheel", onWheel);
-      document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("keyup", onKeyUp);
+      keyHost?.removeEventListener("keydown", onKeyDown);
+      keyHost?.removeEventListener("keyup", onKeyUp);
       try { resizeObs?.disconnect(); } catch (_e) { /* ignore */ }
       shell = null;
     },
   });
+  // same element as the shell's bubble-phase blocker: both run, nothing reaches the graph
+  const keyHost = shell?.el || null;
+  keyHost?.addEventListener("keydown", onKeyDown);
+  keyHost?.addEventListener("keyup", onKeyUp);
 
   requestAnimationFrame(() => repaint());
 }
