@@ -315,6 +315,107 @@ export function overlays(src, w, h, o, dst) {
     return dst;
 }
 
+// ---- clip check: negative values, values above 1.0 and colours outside a gamut, as a spatial heatmap ---------------
+// Original code (GPL-3.0-only, this pack). Primaries: ITU-R BT.709, SMPTE EG 432-1 (P3-D65), ITU-R BT.2020; all D65,
+// so converting between them needs no chromatic adaptation. Matrices by the SMPTE RP 177 derivation.
+export const GAMUTS = {
+    "709": { label: "Rec.709 / sRGB", xy: [[0.64, 0.33], [0.30, 0.60], [0.15, 0.06]] },
+    "p3": { label: "P3-D65", xy: [[0.680, 0.320], [0.265, 0.690], [0.150, 0.060]] },
+    "2020": { label: "Rec.2020", xy: [[0.708, 0.292], [0.170, 0.797], [0.131, 0.046]] },
+};
+const D65 = [0.3127, 0.3290];
+
+function inv3(m) {
+    const [a, b, c, d, e, f, g, h, i] = m.flat();
+    const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+    const det = a * A + b * B + c * C;
+    return [[A / det, -(b * i - c * h) / det, (b * f - c * e) / det],
+            [B / det, (a * i - c * g) / det, -(a * f - c * d) / det],
+            [C / det, -(a * h - b * g) / det, (a * e - b * d) / det]];
+}
+
+function mul3(a, b) {
+    return a.map((row) => [0, 1, 2].map((j) => row[0] * b[0][j] + row[1] * b[1][j] + row[2] * b[2][j]));
+}
+
+/** RGB -> XYZ (row-major 3x3) of a gamut key or a {xy} primaries object, white D65. */
+export function rgbToXyz(prim) {
+    const xy = (typeof prim === "string" ? GAMUTS[prim] : prim).xy;
+    const P = [0, 1, 2].map((r) => xy.map(([x, y]) => [x / y, 1, (1 - x - y) / y][r]));
+    const W = [D65[0] / D65[1], 1, (1 - D65[0] - D65[1]) / D65[1]];
+    const Pi = inv3(P);
+    const S = Pi.map((row) => row[0] * W[0] + row[1] * W[1] + row[2] * W[2]);
+    return P.map((row) => row.map((v, j) => v * S[j]));
+}
+
+/** The 3x3 taking linear RGB in ``from`` primaries to linear RGB in ``to`` primaries. */
+export function gamutMatrix(from, to) {
+    return mul3(inv3(rgbToXyz(to)), rgbToXyz(from));
+}
+
+export const CLIP_MODES = [
+    ["off", "clip check: off"], ["negative", "negative (< 0)"], ["over", "above 1.0"], ["range", "< 0 or > 1.0"],
+    ["709", "outside Rec.709"], ["p3", "outside P3-D65"], ["2020", "outside Rec.2020"],
+    ["all", "< 0, > 1.0 and outside gamut"],
+];
+
+const ramp = (v) => Math.min(1, Math.log2(1 + Math.abs(v) * 16) / Math.log2(17));
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const CLIP_COLOURS = { negative: [[0, 80, 255], [0, 255, 255]], gamut: [[200, 0, 200], [255, 200, 255]],
+                              over: [[255, 160, 0], [255, 0, 0]] };
+
+/**
+ * Clip check over the scene-linear DATA (r g b; alpha ignored; NaN never flagged). o.clipCheck: a CLIP_MODES key
+ * ("off" / missing = nothing, returns null, dst untouched). o.clipSource: the data's primaries (default "709");
+ * o.clipGamut: the target for "all" (default "709"). Scene-linear: a colour is outside a gamut when it needs a
+ * NEGATIVE primary there; > 1.0 is intensity, not gamut. If ``dst`` (display RGBA 8-bit) is given it becomes the
+ * heatmap: unflagged pixels a dimmed grey of the displayed luma, flagged ones a colour ramp by magnitude
+ * (negative blue -> cyan, outside gamut magenta -> pink, above 1.0 orange -> red by stops; that priority).
+ * Returns counts and the largest excursion of each kind.
+ */
+export function clipCheck(src, w, h, o, dst) {
+    const mode = o.clipCheck;
+    if (!mode || mode === "off") return null;
+    const wantNeg = mode === "negative" || mode === "range" || mode === "all";
+    const wantOver = mode === "over" || mode === "range" || mode === "all";
+    const target = mode === "all" ? (o.clipGamut || "709") : (GAMUTS[mode] ? mode : null);
+    const source = GAMUTS[o.clipSource] ? o.clipSource : "709";
+    const M = target ? gamutMatrix(source, target) : null;
+    const res = { mode, source, target, pixels: w * h, negative: 0, over: 0, outOfGamut: 0, maxNeg: 0, maxOver: 0,
+                  maxGamut: 0 };
+    for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+        const r = src[p], g = src[p + 1], b = src[p + 2];
+        let kind = null, t = 0;
+        const lo = Math.min(r, g, b), hi = Math.max(r, g, b);
+        if (wantOver && hi > 1) {
+            res.over++; if (hi > res.maxOver) res.maxOver = hi;
+            kind = "over"; t = Math.min(1, Math.log2(hi) / 4);
+        }
+        if (M) {
+            const d = -Math.min(M[0][0] * r + M[0][1] * g + M[0][2] * b, M[1][0] * r + M[1][1] * g + M[1][2] * b,
+                                M[2][0] * r + M[2][1] * g + M[2][2] * b);
+            if (d > 1e-4) {
+                res.outOfGamut++; if (d > res.maxGamut) res.maxGamut = d;
+                kind = "gamut"; t = ramp(d);
+            }
+        }
+        if (wantNeg && lo < 0) {
+            res.negative++; if (-lo > res.maxNeg) res.maxNeg = -lo;
+            kind = "negative"; t = ramp(lo);
+        }
+        if (!dst) continue;
+        if (kind) {
+            const c = mix(CLIP_COLOURS[kind][0], CLIP_COLOURS[kind][1], t);
+            dst[p] = c[0]; dst[p + 1] = c[1]; dst[p + 2] = c[2];
+        } else {
+            const v = Math.round(255 * Math.min(1, encode(LUMA[0] * r + LUMA[1] * g + LUMA[2] * b, o)) * 0.35);
+            dst[p] = v; dst[p + 1] = v; dst[p + 2] = v;
+        }
+        dst[p + 3] = 255;
+    }
+    return res;
+}
+
 
 // ---- 7c: compare and the OCIO Player --------------------------------------------------------------------------------
 /** A display / view LUT ({size, lo, hi, data: Float32Array size^3 x 3, r major}) applied to linear r g b. */

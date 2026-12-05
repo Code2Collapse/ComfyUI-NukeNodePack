@@ -11,7 +11,7 @@
 import { app } from "../../../../scripts/app.js";
 import { cssVar } from "../_nukemax_theme.js";
 import {
-    CHANNELS, FALSE_BANDS, LRU, actual, defaults, difference, fit, fmt, halfToFloat, heatmap, measure, overlays,
+    CHANNELS, CLIP_MODES, FALSE_BANDS, GAMUTS, LRU, clipCheck, actual, defaults, difference, fit, fmt, halfToFloat, heatmap, measure, overlays,
     renderView, timecode, toImage,
     vectorscope, waveform, zoomAt, viewerKeyAction, toggleChannel, wipeFromX, nearWipe,
 } from "./viewer_pro_core.js";
@@ -165,7 +165,19 @@ class ViewerPro {
         this.fcBtn = btn("False colour", "Scene-linear luma in stops from 18 % grey", () => this.setO({ falseColour: !this.o.falseColour }));
         this.zebraBtn = btn("Zebra", "Stripes where the displayed value reaches 95 %", () => this.setO({ zebraOn: !this.o.zebraOn }));
         this.peakBtn = btn("Peaking", "Focus peaking: displayed edges in green", () => this.setO({ peakingOn: !this.o.peakingOn }));
-        rt.append(this.scopeSel, this.fcBtn, this.zebraBtn, this.peakBtn);
+        // clip check: a spatial heatmap of negatives, values above 1.0 and colours outside a gamut (view only)
+        this.clipSel = el("select");
+        for (const [v, t] of CLIP_MODES) this.clipSel.append(Object.assign(el("option", "", t), { value: v }));
+        this.clipSel.title = "Clip check: a spatial heatmap of negative values (blue -> cyan), values above 1.0 "
+            + "(orange -> red) and colours outside a gamut (magenta -> pink); view only";
+        this.clipSel.addEventListener("change", () => this.setO({ clipCheck: this.clipSel.value }));
+        this.clipSel.addEventListener("pointerdown", (e) => e.stopPropagation());
+        this.clipSrcSel = el("select");
+        for (const [v, g] of Object.entries(GAMUTS)) this.clipSrcSel.append(Object.assign(el("option", "", `data in ${g.label}`), { value: v }));
+        this.clipSrcSel.title = "Primaries of the image data (its working space), for the gamut test";
+        this.clipSrcSel.addEventListener("change", () => this.setO({ clipSource: this.clipSrcSel.value }));
+        this.clipSrcSel.addEventListener("pointerdown", (e) => e.stopPropagation());
+        rt.append(this.scopeSel, this.fcBtn, this.zebraBtn, this.peakBtn, this.clipSel, this.clipSrcSel);
         // 7c: compare A / B, the EXR layer shown, sound
         const rc = (this.compareRow = el("div", "nmvp-row"));
         this.cmpSel = el("select");
@@ -388,6 +400,10 @@ class ViewerPro {
         this.fcBtn.setAttribute("aria-pressed", String(!!this.o.falseColour));
         this.zebraBtn.setAttribute("aria-pressed", String(!!this.o.zebraOn));
         this.peakBtn.setAttribute("aria-pressed", String(!!this.o.peakingOn));
+        const clipMode = this.o.clipCheck || "off";
+        this.clipSel.value = clipMode;
+        this.clipSrcSel.value = GAMUTS[this.o.clipSource] ? this.o.clipSource : "709";
+        this.clipSrcSel.style.display = (GAMUTS[clipMode] || clipMode === "all") ? "" : "none";
         const scopeOn = !!(this.o.scope && this.o.scope !== "none");
         this.scopeBox.style.display = scopeOn ? "" : "none";
         // a scope must not shrink the picture: the node grows by the scope's height when it opens
@@ -568,6 +584,8 @@ class ViewerPro {
         if (mode === "heatmap") this.heatMax = heatmap(base, pw, ph, this.img.data).max;
         else renderView(base, pw, ph, this.o, this.img.data);
         this.shownMode = mode;
+        // clip check first (false colour / zebra / peaking draw on top of it)
+        this.lastClip = mode === "a" ? clipCheck(this.cur, pw, ph, this.o, this.img.data) : null;
         if (mode === "a" && (this.o.falseColour || this.o.zebraOn || this.o.peakingOn)) {
             const shown = this.view.scale * (this.idx.a.width / pw) * (pw / this.idx.a.width);   // screen px per proxy px
             overlays(this.cur, pw, ph, { ...this.o, peakingWidth: shown < 1 ? Math.ceil(1 / shown) - 1 : 0 }, this.img.data);
@@ -598,6 +616,14 @@ class ViewerPro {
         } else g.drawImage(this.off, this.view.x, this.view.y, dw, dh);
         if (mode !== "a") { g.fillStyle = "#ffd166"; g.font = "11px monospace";
             g.fillText(mode === "heatmap" ? `max |A-B| ${fmt(this.heatMax)}` : mode === "split" ? "A | B" : mode.toUpperCase(), 6, 14); }
+        if (this.lastClip) {
+            const k = this.lastClip, parts = [];
+            if (["negative", "range", "all"].includes(k.mode)) parts.push(`< 0: ${k.negative} px`);
+            if (["over", "range", "all"].includes(k.mode)) parts.push(`> 1.0: ${k.over} px`);
+            if (k.target) parts.push(`outside ${GAMUTS[k.target].label}: ${k.outOfGamut} px`);
+            g.fillStyle = "#ffd166"; g.font = "11px monospace";
+            g.fillText(`${parts.join(" | ")} (proxy)`, 6, 14);
+        }
         this.zoomLbl.textContent = `${Math.round(this.view.scale * (pw / this.idx.a.width) * 100)}%`;
         this.drawScopes(pw, ph);
     }
