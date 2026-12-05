@@ -474,6 +474,61 @@ _MERGE_OPS = ("over", "under", "atop", "in", "out", "mask", "stencil",
               "from", "conjoint_over", "disjoint_over", "geometric")
 
 
+_MERGE_IN_SETS = ("rgba", "rgb", "alpha", "none")
+_MERGE_OUT_SETS = ("rgba", "rgb", "alpha")
+_MERGE_BBOX = ("full", "union", "intersection", "A", "B")
+
+
+def _merge_channel_set(rgb, a, sel, name):
+    """Apply a Merge input channel-set selector (L7.11 slice 10). 'rgba' returns the inputs unchanged."""
+    if sel == "rgba":
+        return rgb, a
+    if sel == "rgb":
+        return rgb, None
+    if sel == "alpha":
+        return torch.zeros_like(rgb), (a if a is not None else torch.ones_like(rgb[..., :1]))
+    if sel == "none":
+        return torch.zeros_like(rgb), torch.zeros_like(rgb[..., :1])
+    raise ValueError(f"{name}_channels {sel!r}: pick one of {', '.join(_MERGE_IN_SETS)}.")
+
+
+def _content_box(img):
+    """(N,H,W,1) 0/1 mask of each frame's bounding box of non-zero pixels (alpha if present, else any channel)."""
+    src = img[..., 3] if img.shape[-1] >= 4 else img.abs().amax(-1)
+    nz = src != 0
+    N, H, W = nz.shape
+    out = torch.zeros(N, H, W, 1, dtype=img.dtype, device=img.device)
+    rows, cols = nz.any(2), nz.any(1)
+    for i in range(N):
+        r = torch.nonzero(rows[i]).flatten(); c = torch.nonzero(cols[i]).flatten()
+        if r.numel():
+            out[i, int(r[0]):int(r[-1]) + 1, int(c[0]):int(c[-1]) + 1] = 1
+    return out
+
+
+def _merge_bbox_mask(A, B, mode):
+    if mode == "full":
+        return None
+    if mode not in _MERGE_BBOX:
+        raise ValueError(f"bbox {mode!r}: pick one of {', '.join(_MERGE_BBOX)}.")
+    ka, kb = _content_box(A), _content_box(B)
+    if ka.shape[0] != kb.shape[0]:
+        n = max(ka.shape[0], kb.shape[0]); ka, kb = ka.expand(n, -1, -1, -1), kb.expand(n, -1, -1, -1)
+    if mode == "A":
+        return ka
+    if mode == "B":
+        return kb
+    if mode == "intersection":
+        return ka * kb
+    ys, xs = torch.maximum(ka, kb).squeeze(-1).any(2), torch.maximum(ka, kb).squeeze(-1).any(1)
+    out = torch.zeros_like(ka)                               # union = box enclosing both boxes, as in Nuke
+    for i in range(out.shape[0]):
+        r = torch.nonzero(ys[i]).flatten(); c = torch.nonzero(xs[i]).flatten()
+        if r.numel():
+            out[i, int(r[0]):int(r[-1]) + 1, int(c[0]):int(c[-1]) + 1] = 1
+    return out
+
+
 def _merge_op(op, A, B, a, b):
     """Nuke's Merge formula for one set of channels. A, B premultiplied values; a, b their alphas (broadcast). The
     same formula runs on the alpha channel itself (A = a, B = b), as Nuke's Merge does with output = rgba."""
@@ -531,9 +586,11 @@ class Merge:
                    "result back toward B.")
     CATEGORY = "NukeMax/Merge"
     FUNCTION = "execute"
-    RETURN_TYPES = ("IMAGE",)
-    RETURN_NAMES = ("image",)
-    OUTPUT_TOOLTIPS = ("Composited linear image in B's resolution combining A and B; connect to downstream Merge, Color, Viewer, or Write nodes.",)
+    RETURN_TYPES = ("IMAGE", "IMAGE")
+    RETURN_NAMES = ("image", "also_merged")
+    OUTPUT_TOOLTIPS = ("Composited linear image in B's resolution combining A and B; connect to downstream Merge, Color, Viewer, or Write nodes.",
+                       "Also-merge result: also_merge_A merged with also_merge_B by the same operation, mix, mask, "
+                       "bbox and the MAIN A / B alphas (Nuke 'also merge'). Black when neither is connected.")
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -560,10 +617,28 @@ class Merge:
                              "tooltip": 'Per-layer blend as JSON {"layers":[{"mode":"screen","opacity":0.8},...]}. '
                                         "Modes: normal, add, screen, multiply, overlay, soft light, difference, "
                                         "lighten, darken. Missing entries = add at opacity 1 (ER Combine)."}),
+            # L7.11 slice 10, appended (defaults = output unchanged)
+            "A_channels": (_MERGE_IN_SETS, {"default": "rgba",
+                           "tooltip": "Channels taken from A. rgb = A treated as opaque (its alpha ignored); "
+                                      "alpha = A's alpha only (RGB black); none = A is empty."}),
+            "B_channels": (_MERGE_IN_SETS, {"default": "rgba",
+                           "tooltip": "Channels taken from B for the operation (same meanings as A_channels). "
+                                      "Channels not written by output_channels still pass through from B."}),
+            "output_channels": (_MERGE_OUT_SETS, {"default": "rgba",
+                                "tooltip": "Channels the merge writes. rgb = merged RGB with B's alpha; alpha = "
+                                           "merged alpha with B's RGB."}),
+            "also_merge_A": ("IMAGE", {"tooltip": "Extra layer of A (e.g. a utility pass) merged with "
+                                                   "also_merge_B into the also_merged output."}),
+            "also_merge_B": ("IMAGE", {"tooltip": "Extra layer of B for the also-merge (black if unconnected)."}),
+            "bbox": (_MERGE_BBOX, {"default": "full",
+                     "tooltip": "Output bounding box: full = whole frame (as before); union / intersection / A / B "
+                                "= content box of A, B (non-zero pixels); outside it the output is black, as in "
+                                "Nuke's Merge bbox."}),
         }}
 
     def execute(self, A, B, operation, mix, mask=None, invert_mask=False, stack_1=None, stack_2=None,
-                stack_3=None, stack_4=None, stack_params="{}"):
+                stack_3=None, stack_4=None, stack_params="{}", A_channels="rgba", B_channels="rgba",
+                output_channels="rgba", also_merge_A=None, also_merge_B=None, bbox="full"):
         require_image_bhwc(A); require_image_bhwc(B)
         if A.shape[0] != B.shape[0] and 1 not in (A.shape[0], B.shape[0]):
             raise ValueError(f"A has {A.shape[0]} frames and B has {B.shape[0]}; give them the same count "
@@ -571,24 +646,58 @@ class Merge:
         A = _match_hw(A, B).to(B.dtype)                       # B's format, as in Nuke
         a_rgb, a_a = _split(A)
         b_rgb, b_a = _split(B)
+        a_rgb, a_a = _merge_channel_set(a_rgb, a_a, A_channels, "A")
+        b_rgb_sel, b_a_sel = _merge_channel_set(b_rgb, b_a, B_channels, "B")
         aa = a_a if a_a is not None else torch.ones_like(a_rgb[..., :1])
-        ba = b_a if b_a is not None else torch.ones_like(b_rgb[..., :1])
-        out = _merge_op(operation, a_rgb, b_rgb, aa, ba)
-        has_alpha = a_a is not None or b_a is not None
+        ba = b_a_sel if b_a_sel is not None else torch.ones_like(b_rgb[..., :1])
+        out = _merge_op(operation, a_rgb, b_rgb_sel, aa, ba)
+        has_alpha = a_a is not None or b_a_sel is not None
         out_a = _merge_op(operation, aa, ba, aa, ba) if has_alpha else None
         m = torch.full_like(b_rgb[..., :1], float(mix))
         if mask is not None:
             mm = _mask_1c(mask, b_rgb)
             m = m * ((1.0 - mm) if invert_mask else mm)
         if mask is not None or float(mix) < 1.0:
-            out = b_rgb * (1 - m) + out * m
+            out = b_rgb_sel * (1 - m) + out * m
             if out_a is not None:
                 out_a = ba * (1 - m) + out_a * m
         layers = [stack_1, stack_2, stack_3, stack_4]
         if any(t is not None for t in layers):
             from ..comp import _er_ports as er
             out = er.stack_layers(out, layers, er.parse_layers(stack_params)).to(out.dtype)
-        return (_join(out, out_a),)
+        if output_channels not in _MERGE_OUT_SETS:
+            raise ValueError(f"output_channels {output_channels!r}: pick one of {', '.join(_MERGE_OUT_SETS)}.")
+        if output_channels == "rgb":                          # merged RGB, B's own alpha passes through
+            out_a = b_a
+        elif output_channels == "alpha":                      # merged alpha, B's own RGB passes through
+            out = b_rgb
+            if out_a is None:
+                out_a = torch.ones_like(b_rgb[..., :1])
+        keep = _merge_bbox_mask(A, B, bbox)
+        also = None
+        if also_merge_A is not None or also_merge_B is not None:
+            ref = also_merge_B if also_merge_B is not None else B
+            require_image_bhwc(ref)
+            xa = _match_hw(also_merge_A, ref).to(B.dtype) if also_merge_A is not None else torch.zeros_like(ref)
+            xb = _match_hw(also_merge_B, ref).to(B.dtype) if also_merge_B is not None else torch.zeros_like(ref)
+            if xa.shape[-1] != xb.shape[-1]:
+                c = min(xa.shape[-1], xb.shape[-1]); xa, xb = xa[..., :c], xb[..., :c]
+            if xb.shape[1:3] != b_rgb.shape[1:3]:
+                xa = _match_hw(xa, B).to(B.dtype); xb = _match_hw(xb, B).to(B.dtype)
+            # Nuke "also merge": the extra layer uses the same operation and the main A / B alphas
+            also = _merge_op(operation, xa, xb, aa, ba)
+            if mask is not None or float(mix) < 1.0:
+                also = xb * (1 - m) + also * m
+            if keep is not None:
+                also = also * keep
+            also = also.contiguous()
+        if keep is not None:
+            out = out * keep
+            if out_a is not None:
+                out_a = out_a * keep
+        if also is None:
+            also = torch.zeros_like(B[..., :3])
+        return (_join(out, out_a), also)
 
 
 @resilient
