@@ -157,6 +157,116 @@ def _warp_translate(img: torch.Tensor, dy: float, dx: float) -> torch.Tensor:
     return out.squeeze(0).permute(1, 2, 0)
 
 
+# L7.11 slice 6 helpers: estimate a frame->frame0 similarity per frame, optionally smooth the camera path, warp in float.
+
+def _detect_view(images: torch.Tensor, tonemap: str) -> torch.Tensor:
+    """Tone-mapped COPY of the batch for detection only; [B,H,W,C] in [0,1]. Never used for output."""
+    x = images[..., :3].clamp(min=0.0)
+    if tonemap == "reinhard":
+        return x / (1.0 + x)
+    if tonemap == "log":
+        y = torch.log1p(x)
+        return y / y.max().clamp(min=1e-6)
+    return x.clamp(max=1.0)
+
+
+def _estimate_mats(det: torch.Tensor, max_features: int, cv2):
+    """Return (list of 2x3 float64 frame->frame0 matrices or None, backend)."""
+    import numpy as np
+    B = det.shape[0]
+    mats = [np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])]
+    if cv2 is None:
+        ref = _luma(det[0])
+        for i in _PB.track(range(1, B), None, "PlateTools"):
+            _IC.check()
+            dy, dx = _phase_correlate_shift(ref, _luma(det[i]))
+            # _warp_translate(img, dy, dx) samples at p - (dx, dy): forward map p -> p + (dx, dy)
+            mats.append(np.array([[1.0, 0.0, dx], [0.0, 1.0, dy]]))
+        return mats, "fft_translate"
+    to8 = lambda t: cv2.cvtColor((t.cpu().numpy() * 255.0).clip(0, 255).astype("uint8"), cv2.COLOR_RGB2GRAY)
+    orb = cv2.ORB_create(nfeatures=int(max_features))
+    kp1, des1 = orb.detectAndCompute(to8(det[0]), None)
+    bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
+    for i in _PB.track(range(1, B), None, "PlateTools"):
+        _IC.check()
+        kp2, des2 = orb.detectAndCompute(to8(det[i]), None)
+        mat = None
+        if des1 is not None and des2 is not None and len(kp2) >= 4:
+            matches = sorted(bf.match(des1, des2), key=lambda m: m.distance)[:50]
+            if len(matches) >= 4:
+                src = np.float32([kp1[m.queryIdx].pt for m in matches]).reshape(-1, 1, 2)
+                dst = np.float32([kp2[m.trainIdx].pt for m in matches]).reshape(-1, 1, 2)
+                mat, _ = cv2.estimateAffinePartial2D(dst, src, method=cv2.RANSAC)
+        mats.append(None if mat is None else mat.astype("float64"))
+    return mats, "orb"
+
+
+def _smooth_path(mats, sigma: float):
+    """Gaussian-smooth the 6 matrix entries over time (edge-replicated). Similarity stays near-similarity."""
+    import numpy as np
+    arr = np.stack([m.reshape(-1) for m in mats], 0)  # [B,6]
+    B = arr.shape[0]
+    rad = max(1, int(round(3.0 * sigma)))
+    t = np.arange(-rad, rad + 1, dtype=np.float64)
+    k = np.exp(-(t * t) / (2.0 * sigma * sigma))
+    k /= k.sum()
+    idx = np.clip(np.arange(B)[:, None] + t.astype(int)[None, :], 0, B - 1)
+    sm = (arr[idx] * k[None, :, None]).sum(1)
+    return [r.reshape(2, 3) for r in sm]
+
+
+def _compose(a, b):
+    """2x3 affine a after b."""
+    import numpy as np
+    A = np.vstack([a, [0.0, 0.0, 1.0]])
+    Bm = np.vstack([b, [0.0, 0.0, 1.0]])
+    return (A @ Bm)[:2]
+
+
+def _invert(a):
+    import numpy as np
+    return np.linalg.inv(np.vstack([a, [0.0, 0.0, 1.0]]))[:2]
+
+
+def _warp_affine_float(img: torch.Tensor, mat) -> torch.Tensor:
+    """Warp float [H,W,C] by a forward 2x3 pixel matrix (out(p') = in(M^-1 p')), border reflect, no clamp."""
+    H, W = img.shape[:2]
+    inv = torch.tensor(_invert(mat), dtype=torch.float64)
+    ys, xs = torch.meshgrid(torch.arange(H, dtype=torch.float64), torch.arange(W, dtype=torch.float64), indexing="ij")
+    sx = inv[0, 0] * xs + inv[0, 1] * ys + inv[0, 2]
+    sy = inv[1, 0] * xs + inv[1, 1] * ys + inv[1, 2]
+    grid = torch.stack([2.0 * sx / max(W - 1, 1) - 1.0, 2.0 * sy / max(H - 1, 1) - 1.0], -1)
+    grid = grid.to(device=img.device, dtype=img.dtype).unsqueeze(0)
+    x = img.permute(2, 0, 1).unsqueeze(0)
+    out = torch.nn.functional.grid_sample(x, grid, mode="bilinear", padding_mode="reflection", align_corners=True)
+    return out.squeeze(0).permute(1, 2, 0)
+
+
+def _stabilize_v2(images: torch.Tensor, max_features: int, mode: str, sigma: float, tonemap: str, cv2):
+    import numpy as np
+    det = _detect_view(images, tonemap)
+    mats, backend = _estimate_mats(det, max_features, cv2)
+    failed = [i for i, m in enumerate(mats) if m is None]
+    # failed frames borrow the nearest valid estimate (they are still warped, so the path has no hole)
+    for i in failed:
+        j = min((k for k in range(len(mats)) if mats[k] is not None), key=lambda k: abs(k - i))
+        mats[i] = mats[j]
+    if mode == "smooth":
+        sm = _smooth_path(mats, max(0.5, sigma))
+        corr = [_compose(_invert(s), m) for s, m in zip(sm, mats)]
+    else:
+        corr = mats
+    out = []
+    for i in range(images.shape[0]):
+        c = corr[i]
+        out.append(images[i] if np.allclose(c, [[1, 0, 0], [0, 1, 0]], atol=1e-9) else _warp_affine_float(images[i], c))
+    info = {"backend": backend, "mode": mode, "detection_tonemap": tonemap, "smoothing_frames": sigma,
+            "failed_frames": failed,
+            "corrections": [{"frame": i, "dx": round(float(c[0, 2]), 4), "dy": round(float(c[1, 2]), 4)}
+                            for i, c in enumerate(corr)]}
+    return (torch.stack(out, 0), json.dumps(info))
+
+
 @resilient
 class PlateStabilizerMEC:
     """Affine-stabilize a video batch to its first frame.
@@ -176,6 +286,9 @@ class PlateStabilizerMEC:
             "required": {"images": ("IMAGE", {"tooltip": "Image batch to stabilize to its first frame."})},
             "optional": {
                 "max_features": ("INT", {"default": 500, "min": 50, "max": 5000, "step": 50, "tooltip": "Maximum ORB feature count when cv2 is available."}),
+                "mode": (["lock_to_first", "smooth"], {"default": "lock_to_first", "tooltip": "lock_to_first: pin every frame to frame 0 (old behaviour). smooth: keep the intended camera move and remove only jitter (Gaussian-smoothed camera path)."}),
+                "smoothing_frames": ("FLOAT", {"default": 8.0, "min": 0.5, "max": 120.0, "step": 0.5, "tooltip": "smooth mode: Gaussian sigma of the camera-path smoothing, in frames. Larger = steadier, follows the move less."}),
+                "detection_tonemap": (["none", "reinhard", "log"], {"default": "none", "tooltip": "HDR-safe tracking: tone-map a COPY of each frame for feature detection only (reinhard x/(1+x) or batch-normalised log). Output pixels are never tone-mapped. Any non-none value (or smooth mode) also warps in float, so values above 1 survive."}),
             },
         }
 
@@ -184,14 +297,19 @@ class PlateStabilizerMEC:
     OUTPUT_TOOLTIPS = ("Stabilized image batch warped to frame 0.", "JSON describing the backend and per-frame transform records.")
     FUNCTION = "stabilize"
     CATEGORY = "C2C/PlateTools"
-    DESCRIPTION = "Stabilize a video batch to frame 0 via ORB+affine (cv2) or FFT translation."
+    DESCRIPTION = "Stabilize a video batch to frame 0 (or smooth the camera path) via ORB+affine (cv2) or FFT translation; optional HDR-safe detection."
 
-    def stabilize(self, images: torch.Tensor, max_features: int = 500):
+    def stabilize(self, images: torch.Tensor, max_features: int = 500, mode: str = "lock_to_first",
+                  smoothing_frames: float = 8.0, detection_tonemap: str = "none"):
         require_image_bhwc(images)
         B = images.shape[0]
         if B <= 1:
             return (images, json.dumps({"backend": "noop", "frames": B}))
         cv2 = _try_cv2()
+        if mode != "lock_to_first" or detection_tonemap != "none":
+            # L7.11 slice 6: smoothing + HDR-safe detection. The default path below stays byte-for-byte the old one.
+            return _stabilize_v2(images, int(max_features), str(mode), float(smoothing_frames),
+                                 str(detection_tonemap), cv2)
         if cv2 is None:
             return self._stabilize_fft(images)
         return self._stabilize_orb(images, max_features, cv2)

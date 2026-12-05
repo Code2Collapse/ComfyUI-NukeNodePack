@@ -452,9 +452,16 @@ class Glow:
             "threshold": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 1000.0, "step": 0.01, "tooltip": "Minimum luminance required to contribute to the glow. Raising it restricts glow to brighter highlights; lowering it lets midtones glow. Above 1 isolates HDR (scene-linear) highlights only."}),
             "size": ("INT", {"default": 12, "min": 1, "max": 256, "tooltip": "Glow radius in pixels."}),
             "intensity": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 5.0, "step": 0.05, "tooltip": "Multiplier on the blurred glow halo added back to the image. Raising it makes the glow brighter; 0 disables it."}),
+        }, "optional": {
+            "halation": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 5.0, "step": 0.05, "tooltip": "Film halation: a wide, tinted (red-orange) glow from light scattering off the film base. 0 = off (plain Glow, unchanged)."}),
+            "halation_size": ("FLOAT", {"default": 2.5, "min": 1.0, "max": 8.0, "step": 0.1, "tooltip": "Halation radius as a multiple of the glow size; halation spreads wider than the glow."}),
+            "halation_tint_r": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Halation tint, red weight."}),
+            "halation_tint_g": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Halation tint, green weight."}),
+            "halation_tint_b": ("FLOAT", {"default": 0.18, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Halation tint, blue weight."}),
         }}
 
-    def execute(self, image, threshold, size, intensity):
+    def execute(self, image, threshold, size, intensity, halation=0.0, halation_size=2.5,
+                halation_tint_r=1.0, halation_tint_g=0.3, halation_tint_b=0.18):
         require_image_bhwc(image)
         img = image[..., :3]
         lum = img[..., 0] * _LUMA[0] + img[..., 1] * _LUMA[1] + img[..., 2] * _LUMA[2]
@@ -466,6 +473,16 @@ class Glow:
         bright = img * mask
         halo = _blur(bright, int(size)) * float(intensity)
         out = img + halo                 # additive bloom; linear float, no clamp
+        if float(halation) > 0.0:
+            # L7.11 slice 6: film halation = the same thresholded highlights, blurred wider, collapsed to luma and
+            # tinted red-orange (light reflected back through the red-sensitive layer). Default tint after the
+            # ER-VFX lens FX halation idea (MIT, Hector Gallego Fernandez); implementation written here.
+            hl = bright[..., 0] * _LUMA[0] + bright[..., 1] * _LUMA[1] + bright[..., 2] * _LUMA[2]
+            hrad = max(1, int(round(int(size) * float(halation_size))))
+            hb = _blur(hl.unsqueeze(-1).expand(*hl.shape, 3).contiguous(), hrad)[..., :1]
+            tint = torch.tensor([float(halation_tint_r), float(halation_tint_g), float(halation_tint_b)],
+                                device=img.device, dtype=img.dtype)
+            out = out + hb * tint * float(halation)
         rest = image[..., 3:]
         if rest.shape[-1]:
             out = torch.cat([out, rest], dim=-1)
