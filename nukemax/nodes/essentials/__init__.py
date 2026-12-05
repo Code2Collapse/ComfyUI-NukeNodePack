@@ -22,6 +22,8 @@ convenience.
 """
 from __future__ import annotations
 
+import math
+
 import torch
 import torch.nn.functional as F
 
@@ -610,57 +612,186 @@ class Transform:
             # L9.39, appended
             "invert": ("BOOLEAN", {"default": False,
                        "tooltip": "Apply the inverse transform (undoes this one with the same settings)."}),
+            # L7.11 slice 5, appended
+            "resample": (_RESAMPLE_CHOICES, {"default": "use filter",
+                         "tooltip": "Nuke's extra filters as a real resampler: keys (sharp Catmull-Rom), simon, rifman "
+                                    "(sharper), mitchell (balanced), parzen (soft B-spline), lanczos4 / lanczos6 "
+                                    "(sharpest, can ring). Shrinking widens the kernel so it also filters. "
+                                    "'use filter' keeps the filter setting."}),
+            "motion_blur": ("INT", {"default": 0, "min": 0, "max": 64,
+                            "tooltip": "Motion blur samples (0 = off). Blurs along the move from the untransformed "
+                                       "picture to this transform, as if it happened in one frame."}),
+            "shutter": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 2.0, "step": 0.01,
+                        "tooltip": "Fraction of the move the shutter covers. Raising it lengthens the blur."}),
+            "shutter_offset": (("end", "centred", "start"), {"default": "end",
+                               "tooltip": "Where the shutter sits against the set transform: ending on it, centred "
+                                          "on it, or starting on it (overshoots)."}),
         }}
 
     def execute(self, image, translate_x, translate_y, rotate, scale, filter, wrap,
                 center_x=-1.0, center_y=-1.0, skew_x=0.0, skew_y=0.0,
-                scale_x=1.0, scale_y=1.0, invert=False):
+                scale_x=1.0, scale_y=1.0, invert=False,
+                resample="use filter", motion_blur=0, shutter=0.5, shutter_offset="end"):
         require_image_bhwc(image)
         B, H, W, C = image.shape
         x = image.permute(0, 3, 1, 2)
-        ang = torch.tensor(float(rotate) * 3.14159265 / 180.0)
-        cos, sin = torch.cos(ang), torch.sin(ang)
-        tx = -2.0 * float(translate_x) / W
-        ty = -2.0 * float(translate_y) / H
         pad = {"black": "zeros", "edge": "border", "reflection": "reflection"}[wrap]
-        legacy = (center_x < 0 and center_y < 0 and skew_x == 0.0 and skew_y == 0.0
-                  and scale_x == 1.0 and scale_y == 1.0)
-        # The output->input map is built in PIXEL space: in = A_inv (out - c) + c - T, then expressed in
-        # grid_sample's normalised coordinates. L9.39: it used to be built in normalised space, where x and y have
-        # different scales on a non-square frame, so a rotation sheared the picture. For square frames this is
-        # exactly the previous matrix, so existing results do not change.
-        if legacy:
-            s = 1.0 / max(1e-6, float(scale))
-            a_inv = [[s * float(cos), s * float(sin)], [-s * float(sin), s * float(cos)]]
-            c = ((W - 1) * 0.5, (H - 1) * 0.5)
-        else:
-            sx = 1.0 / max(1e-6, float(scale) * float(scale_x))
-            sy = 1.0 / max(1e-6, float(scale) * float(scale_y))
-            skx = float(skew_x) * 3.14159265 / 180.0
-            sky = float(skew_y) * 3.14159265 / 180.0
-            tan_x, tan_y = float(torch.tan(torch.tensor(skx))), float(torch.tan(torch.tensor(sky)))
-            cf, sf = float(cos), float(sin)
-            # A22 L9.124: the second row read `sy * sf + ...`; it must be -sin like the legacy path (S^-1 R(-theta)),
-            # or a rotation squashed the picture (singular at 45 degrees) whenever a centre / skew / axis scale was set.
-            a_inv = [[sx * cf + tan_y * sx * sf, sx * sf], [-sy * sf + tan_x * sy * cf, sy * cf]]
-            # a centre given in pixel-edge coordinates is pixel-centre cx - 0.5 (what the old formula meant)
-            c = (float(center_x) - 0.5 if center_x >= 0 else (W - 1) * 0.5,
-                 float(center_y) - 0.5 if center_y >= 0 else (H - 1) * 0.5)
         mode = filter if filter in ("nearest", "bilinear", "bicubic") else "bilinear"
-        m = torch.tensor([[a_inv[0][0], a_inv[0][1], 0.0], [a_inv[1][0], a_inv[1][1], 0.0], [0.0, 0.0, 1.0]],
-                         dtype=torch.float64)
-        to_c = torch.tensor([[1.0, 0, -c[0]], [0, 1.0, -c[1]], [0, 0, 1.0]], dtype=torch.float64)
-        back = torch.tensor([[1.0, 0, c[0] - float(translate_x)], [0, 1.0, c[1] - float(translate_y)],
-                             [0, 0, 1.0]], dtype=torch.float64)
-        px_map = back @ m @ to_c                                   # out_px -> in_px
-        if invert:
-            px_map = torch.linalg.inv(px_map)
-        d = torch.tensor([[W * 0.5, 0, (W - 1) * 0.5], [0, H * 0.5, (H - 1) * 0.5], [0, 0, 1.0]],
-                         dtype=torch.float64)                      # normalised -> pixel (align_corners=False)
-        theta = (torch.linalg.inv(d) @ px_map @ d)[:2].to(x.dtype).unsqueeze(0).repeat(B, 1, 1)
-        grid = F.affine_grid(theta, x.shape, align_corners=False)
-        out = F.grid_sample(x, grid.to(x.dtype), mode=mode, padding_mode=pad, align_corners=False)
-        return (out.permute(0, 2, 3, 1).contiguous(),)
+        kern = _RESAMPLE_KERNELS.get(str(resample))
+        params = (float(translate_x), float(translate_y), float(rotate), float(scale), float(center_x),
+                  float(center_y), float(skew_x), float(skew_y), float(scale_x), float(scale_y))
+        n = int(motion_blur)
+        if n <= 0:
+            px_map = _transform_px_map(W, H, *params, invert=invert)
+            out = _transform_sample(x, px_map, mode, pad, kern)
+            return (out.permute(0, 2, 3, 1).contiguous(),)
+        # L7.11 slice 5: motion blur. There are no animated values, so the move is the transform itself: as if
+        # the picture travelled from untransformed (u=0) to the set transform (u=1) during one frame. The shutter
+        # covers that fraction of the move, ending at (end), centred on (centred) or starting at (start) the set
+        # transform; parameters are interpolated (scales geometrically) and the samples averaged.
+        sh = max(0.0, float(shutter))
+        lo = {"end": 1.0 - sh, "centred": 1.0 - sh * 0.5, "start": 1.0}.get(str(shutter_offset), 1.0 - sh)
+        us = [lo + sh * (i + 0.5) / n for i in range(n)] if sh > 0 else [lo + sh]
+        tx, ty, rot, sc, cx, cy, kx, ky, sx_, sy_ = params
+        acc = None
+        for u in us:
+            p = (tx * u, ty * u, rot * u, max(1e-6, sc) ** u, cx, cy, kx * u, ky * u,
+                 max(1e-6, sx_) ** u, max(1e-6, sy_) ** u)
+            o = _transform_sample(x, _transform_px_map(W, H, *p, invert=invert), mode, pad, kern)
+            acc = o if acc is None else acc + o
+        return ((acc / len(us)).permute(0, 2, 3, 1).contiguous(),)
+
+
+def _transform_px_map(W, H, translate_x, translate_y, rotate, scale, center_x, center_y, skew_x, skew_y,
+                      scale_x, scale_y, invert=False):
+    """Transform's output-pixel -> input-pixel map (3x3, float64, pixel-centre coordinates)."""
+    ang = torch.tensor(float(rotate) * 3.14159265 / 180.0)
+    cos, sin = torch.cos(ang), torch.sin(ang)
+    legacy = (center_x < 0 and center_y < 0 and skew_x == 0.0 and skew_y == 0.0
+              and scale_x == 1.0 and scale_y == 1.0)
+    # The output->input map is built in PIXEL space: in = A_inv (out - c) + c - T, then expressed in
+    # grid_sample's normalised coordinates. L9.39: it used to be built in normalised space, where x and y have
+    # different scales on a non-square frame, so a rotation sheared the picture. For square frames this is
+    # exactly the previous matrix, so existing results do not change.
+    if legacy:
+        s = 1.0 / max(1e-6, float(scale))
+        a_inv = [[s * float(cos), s * float(sin)], [-s * float(sin), s * float(cos)]]
+        c = ((W - 1) * 0.5, (H - 1) * 0.5)
+    else:
+        sx = 1.0 / max(1e-6, float(scale) * float(scale_x))
+        sy = 1.0 / max(1e-6, float(scale) * float(scale_y))
+        skx = float(skew_x) * 3.14159265 / 180.0
+        sky = float(skew_y) * 3.14159265 / 180.0
+        tan_x, tan_y = float(torch.tan(torch.tensor(skx))), float(torch.tan(torch.tensor(sky)))
+        cf, sf = float(cos), float(sin)
+        # A22 L9.124: the second row read `sy * sf + ...`; it must be -sin like the legacy path (S^-1 R(-theta)),
+        # or a rotation squashed the picture (singular at 45 degrees) whenever a centre / skew / axis scale was set.
+        a_inv = [[sx * cf + tan_y * sx * sf, sx * sf], [-sy * sf + tan_x * sy * cf, sy * cf]]
+        # a centre given in pixel-edge coordinates is pixel-centre cx - 0.5 (what the old formula meant)
+        c = (float(center_x) - 0.5 if center_x >= 0 else (W - 1) * 0.5,
+             float(center_y) - 0.5 if center_y >= 0 else (H - 1) * 0.5)
+    m = torch.tensor([[a_inv[0][0], a_inv[0][1], 0.0], [a_inv[1][0], a_inv[1][1], 0.0], [0.0, 0.0, 1.0]],
+                     dtype=torch.float64)
+    to_c = torch.tensor([[1.0, 0, -c[0]], [0, 1.0, -c[1]], [0, 0, 1.0]], dtype=torch.float64)
+    back = torch.tensor([[1.0, 0, c[0] - float(translate_x)], [0, 1.0, c[1] - float(translate_y)],
+                         [0, 0, 1.0]], dtype=torch.float64)
+    px_map = back @ m @ to_c                                       # out_px -> in_px
+    if invert:
+        px_map = torch.linalg.inv(px_map)
+    return px_map
+
+
+def _transform_sample(x, px_map, mode, pad, kern=None):
+    """Sample BCHW ``x`` through the out->in pixel map: grid_sample (the original path) or, with ``kern``, the
+    separable-kernel resampler below."""
+    B, C, H, W = x.shape
+    if kern is not None:
+        return _kernel_warp(x, px_map, kern, pad)
+    d = torch.tensor([[W * 0.5, 0, (W - 1) * 0.5], [0, H * 0.5, (H - 1) * 0.5], [0, 0, 1.0]],
+                     dtype=torch.float64)                          # normalised -> pixel (align_corners=False)
+    theta = (torch.linalg.inv(d) @ px_map @ d)[:2].to(x.dtype).unsqueeze(0).repeat(B, 1, 1)
+    grid = F.affine_grid(theta, x.shape, align_corners=False)
+    return F.grid_sample(x, grid.to(x.dtype), mode=mode, padding_mode=pad, align_corners=False)
+
+
+# ── L7.11 slice 5: Nuke's filter set, as a real resampler (clean-room; formulas are the published ones) ──
+def _bc_cubic(B, C):
+    """Mitchell-Netravali BC-cubic (Mitchell & Netravali 1988). Keys B=0,C=.5; Simon C=.75; Rifman C=1;
+    Mitchell B=C=1/3; Parzen (cubic B-spline) B=1,C=0."""
+    def k(t):
+        t = t.abs()
+        t2, t3 = t * t, t * t * t
+        a = ((12 - 9 * B - 6 * C) * t3 + (-18 + 12 * B + 6 * C) * t2 + (6 - 2 * B)) / 6.0
+        b = ((-B - 6 * C) * t3 + (6 * B + 30 * C) * t2 + (-12 * B - 48 * C) * t + (8 * B + 24 * C)) / 6.0
+        return torch.where(t < 1, a, torch.where(t < 2, b, torch.zeros_like(t)))
+    return k, 2
+
+
+def _lanczos(a):
+    def k(t):
+        t = t.abs()
+        v = torch.sinc(t) * torch.sinc(t / a)
+        return torch.where(t < a, v, torch.zeros_like(t))
+    return k, a
+
+
+_RESAMPLE_KERNELS = {
+    "keys": _bc_cubic(0.0, 0.5), "simon": _bc_cubic(0.0, 0.75), "rifman": _bc_cubic(0.0, 1.0),
+    "mitchell": _bc_cubic(1.0 / 3.0, 1.0 / 3.0), "parzen": _bc_cubic(1.0, 0.0),
+    "lanczos4": _lanczos(2), "lanczos6": _lanczos(3),
+}
+_RESAMPLE_CHOICES = ("use filter",) + tuple(_RESAMPLE_KERNELS)
+
+
+def _kernel_warp(x, px_map, kern, pad):
+    """Inverse-mapped warp with a separable kernel over a (2r)x(2r) tap window. When the warp shrinks the
+    picture the kernel is stretched by the local scale (so it also low-passes, like Nuke's filtering on
+    minification) - the scale is taken from the map's linear part, per axis."""
+    fn, r = kern
+    B, C, H, W = x.shape
+    dev = x.device
+    m = px_map.to(torch.float64)
+    # footprint: how many input pixels one output pixel step covers, per input axis (>= 1)
+    lin = m[:2, :2]
+    fx = max(1.0, float(lin[0].abs().sum()))
+    fy = max(1.0, float(lin[1].abs().sum()))
+    rx, ry = int(math.ceil(r * fx)), int(math.ceil(r * fy))
+    yy, xx = torch.meshgrid(torch.arange(H, dtype=torch.float64, device=dev),
+                            torch.arange(W, dtype=torch.float64, device=dev), indexing="ij")
+    m = m.to(dev)
+    sx = m[0, 0] * xx + m[0, 1] * yy + m[0, 2]
+    sy = m[1, 0] * xx + m[1, 1] * yy + m[1, 2]
+    x0, y0 = torch.floor(sx), torch.floor(sy)
+    flat = x.reshape(B, C, H * W)
+    acc = torch.zeros(B, C, H * W, dtype=x.dtype, device=dev)
+    wsum = torch.zeros(H * W, dtype=torch.float64, device=dev)
+
+    def idx(i, n):
+        if pad == "border":
+            return i.clamp(0, n - 1), None
+        if pad == "reflection":
+            p = torch.remainder(i, 2 * n)
+            return torch.where(p >= n, 2 * n - 1 - p, p), None
+        inside = (i >= 0) & (i < n)
+        return i.clamp(0, n - 1), inside
+
+    wxs = []
+    for j in range(-rx + 1, rx + 1):
+        ix = x0 + j
+        wxs.append((ix, fn((sx - ix) / fx)))
+    for i in range(-ry + 1, ry + 1):
+        iy = y0 + i
+        wy = fn((sy - iy) / fy)
+        cy, iny = idx(iy.long(), H)
+        for ix, wx in wxs:
+            cx, inx = idx(ix.long(), W)
+            w = (wx * wy).reshape(-1)
+            wsum += w
+            if iny is not None:
+                w = w * (iny & inx).reshape(-1).to(w.dtype)
+            g = flat[:, :, (cy * W + cx).reshape(-1)]
+            acc += g * w.to(x.dtype)
+    return (acc / wsum.clamp_min(1e-12).to(x.dtype)).reshape(B, C, H, W)
 
 
 @resilient

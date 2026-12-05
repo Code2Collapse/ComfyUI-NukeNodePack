@@ -451,22 +451,42 @@ class CornerPin:
                 "to3_x": p(1.0, "Normalized X coordinate of the bottom-right destination corner (0=left, 1=right). Raising it moves corner 3 right."),
                 "to3_y": p(1.0, "Normalized Y coordinate of the bottom-right destination corner (0=top, 1=bottom). Raising it moves corner 3 down."),
                 "to4_x": p(0.0, "Normalized X coordinate of the bottom-left destination corner (0=left, 1=right). Raising it moves corner 4 right."),
-                "to4_y": p(1.0, "Normalized Y coordinate of the bottom-left destination corner (0=top, 1=bottom). Raising it moves corner 4 down.")}}
-    def execute(self, image, to1_x, to1_y, to2_x, to2_y, to3_x, to3_y, to4_x, to4_y):
+                "to4_y": p(1.0, "Normalized Y coordinate of the bottom-left destination corner (0=top, 1=bottom). Raising it moves corner 4 down.")},
+                # L7.11 slice 5, appended
+                "optional": {
+                "from1_x": p(0.0, "Normalized X of the top-left SOURCE corner (Nuke CornerPin2D 'from'). The quad these four corners mark is pinned onto the 'to' corners; the defaults are the image corners."),
+                "from1_y": p(0.0, "Normalized Y of the top-left SOURCE corner (Nuke CornerPin2D 'from'). The quad these four corners mark is pinned onto the 'to' corners; the defaults are the image corners."),
+                "from2_x": p(1.0, "Normalized X of the top-right SOURCE corner (Nuke CornerPin2D 'from'). The quad these four corners mark is pinned onto the 'to' corners; the defaults are the image corners."),
+                "from2_y": p(0.0, "Normalized Y of the top-right SOURCE corner (Nuke CornerPin2D 'from'). The quad these four corners mark is pinned onto the 'to' corners; the defaults are the image corners."),
+                "from3_x": p(1.0, "Normalized X of the bottom-right SOURCE corner (Nuke CornerPin2D 'from'). The quad these four corners mark is pinned onto the 'to' corners; the defaults are the image corners."),
+                "from3_y": p(1.0, "Normalized Y of the bottom-right SOURCE corner (Nuke CornerPin2D 'from'). The quad these four corners mark is pinned onto the 'to' corners; the defaults are the image corners."),
+                "from4_x": p(0.0, "Normalized X of the bottom-left SOURCE corner (Nuke CornerPin2D 'from'). The quad these four corners mark is pinned onto the 'to' corners; the defaults are the image corners."),
+                "from4_y": p(1.0, "Normalized Y of the bottom-left SOURCE corner (Nuke CornerPin2D 'from'). The quad these four corners mark is pinned onto the 'to' corners; the defaults are the image corners."),
+                "invert": ("BOOLEAN", {"default": False, "tooltip": "Apply the inverse pin (to -> from): un-pins a pinned plate, e.g. to paint on it flat."}),
+                "filter": (("linear", "nearest", "cubic", "lanczos4"), {"default": "linear", "tooltip": "Resampling filter: linear (the old result), nearest (no filtering), cubic (sharper), lanczos4 (sharpest, can ring)."}),
+                }}
+    def execute(self, image, to1_x, to1_y, to2_x, to2_y, to3_x, to3_y, to4_x, to4_y,
+                from1_x=0.0, from1_y=0.0, from2_x=1.0, from2_y=0.0, from3_x=1.0, from3_y=1.0,
+                from4_x=0.0, from4_y=1.0, invert=False, filter="linear"):
         require_image_bhwc(image)
         if not _HAVE_CV2:
             # A22 L9.137: this returned the input unchanged without a word
             raise RuntimeError("Corner Pin needs opencv-python: pip install opencv-python, then restart ComfyUI.")
         B, H, W, C = image.shape
-        src = np.float32([[0, 0], [W, 0], [W, H], [0, H]])
+        src = np.float32([[from1_x * W, from1_y * H], [from2_x * W, from2_y * H],
+                          [from3_x * W, from3_y * H], [from4_x * W, from4_y * H]])
         dst = np.float32([[to1_x * W, to1_y * H], [to2_x * W, to2_y * H],
                           [to3_x * W, to3_y * H], [to4_x * W, to4_y * H]])
+        if invert:
+            src, dst = dst, src
         M = cv2.getPerspectiveTransform(src, dst)
+        flags = {"nearest": cv2.INTER_NEAREST, "cubic": cv2.INTER_CUBIC,
+                 "lanczos4": cv2.INTER_LANCZOS4}.get(str(filter), cv2.INTER_LINEAR)
         out = []
         for i in range(B):
             # L9.80 slice 6 (HDR audit): float32 in, float32 out - the old uint8 hop clipped to 0..1 and to 256 levels
             arr = np.ascontiguousarray(image[i].detach().cpu().float().numpy())
-            w = cv2.warpPerspective(arr, M, (W, H), flags=cv2.INTER_LINEAR, borderValue=0)
+            w = cv2.warpPerspective(arr, M, (W, H), flags=flags, borderValue=0)
             out.append(torch.from_numpy(w.reshape(H, W, -1)))
         return (torch.stack(out, 0).to(image.device),)
 
