@@ -474,9 +474,10 @@ class Glow:
     DESCRIPTION = "Bloom/Glow: isolate pixels above a brightness threshold, blur them, and add the halo back over the image."
     CATEGORY = "NukeMax/Filter"
     FUNCTION = "execute"
-    RETURN_TYPES = ("IMAGE",)
-    RETURN_NAMES = ("image",)
-    OUTPUT_TOOLTIPS = ("Image with additive highlight bloom applied and alpha preserved; connect to Merge, ToneMap, or Viewer nodes.",)
+    RETURN_TYPES = ("IMAGE", "IMAGE")
+    RETURN_NAMES = ("image", "glow")
+    OUTPUT_TOOLTIPS = ("Image with additive highlight bloom applied and alpha preserved (or the glow alone when output_mode = glow_only); connect to Merge, ToneMap, or Viewer nodes.",
+                       "The glow effect alone (halo + halation, tint/mask applied, alpha preserved), always; Merge (plus) it back over a graded plate.")
 
 
     @classmethod
@@ -496,11 +497,20 @@ class Glow:
             "halation_tint_r": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Halation tint, red weight."}),
             "halation_tint_g": ("FLOAT", {"default": 0.3, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Halation tint, green weight."}),
             "halation_tint_b": ("FLOAT", {"default": 0.18, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Halation tint, blue weight."}),
+            "tint_r": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Glow tint, red multiplier (1,1,1 = untinted, unchanged)."}),
+            "tint_g": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Glow tint, green multiplier."}),
+            "tint_b": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.01, "tooltip": "Glow tint, blue multiplier."}),
+            "octaves": ("INT", {"default": 1, "min": 1, "max": 6, "tooltip": "Multi-octave glow: sum of blurs at size, 2x size, 4x size ... (radius capped at 1024). 1 = single blur (unchanged)."}),
+            "octave_falloff": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Weight of each next octave relative to the previous one; weights are normalised so total energy stays at intensity."}),
+            "output_mode": (["image", "glow_only"], {"default": "image", "tooltip": "image = plate + glow (unchanged); glow_only = the effect alone on the first output."}),
+            "mask": ("MASK", {"tooltip": "Optional: only highlights inside the mask emit glow (the halo still spreads past the mask edge). Resized to the image when sizes differ."}),
         }}
 
     def execute(self, image, threshold, size, intensity, halation=0.0, halation_size=2.5,
-                halation_tint_r=1.0, halation_tint_g=0.3, halation_tint_b=0.18):
+                halation_tint_r=1.0, halation_tint_g=0.3, halation_tint_b=0.18, tint_r=1.0, tint_g=1.0, tint_b=1.0,
+                octaves=1, octave_falloff=0.5, output_mode="image", mask=None):
         require_image_bhwc(image)
+        mask_in = mask
         img = image[..., :3]
         lum = img[..., 0] * _LUMA[0] + img[..., 1] * _LUMA[1] + img[..., 2] * _LUMA[2]
         thr = float(threshold)
@@ -509,7 +519,33 @@ class Glow:
         denom = max(1e-4, 1.0 - thr) if thr <= 1.0 else thr
         mask = (lum.unsqueeze(-1) - thr).clamp(min=0.0) / denom
         bright = img * mask
-        halo = _blur(bright, int(size)) * float(intensity)
+        if mask_in is not None:
+            # L7.11 s14: source mask gates which highlights emit; the blur still spreads past its edge.
+            m = mask_in.to(device=img.device, dtype=img.dtype)
+            if m.dim() == 2:
+                m = m.unsqueeze(0)
+            if m.shape[-2:] != img.shape[1:3]:
+                m = F.interpolate(m.unsqueeze(1), size=img.shape[1:3], mode="bilinear", align_corners=False).squeeze(1)
+            if m.shape[0] != img.shape[0]:
+                m = m[:1].expand(img.shape[0], -1, -1) if m.shape[0] == 1 else m[torch.arange(img.shape[0]) % m.shape[0]]
+            bright = bright * m.clamp(0.0, 1.0).unsqueeze(-1)
+        n_oct = max(1, int(octaves))
+        if n_oct == 1:
+            halo = _blur(bright, int(size)) * float(intensity)
+        else:
+            # L7.11 s14: multi-octave bloom (radius doubles per octave, weights falloff^i normalised to sum 1).
+            ws = [float(octave_falloff) ** i for i in range(n_oct)]
+            tot = sum(ws) or 1.0
+            acc = None
+            for i, w in enumerate(ws):
+                if w <= 0.0:
+                    continue
+                b = _blur(bright, min(1024, int(size) * (2 ** i))) * (w / tot)
+                acc = b if acc is None else acc + b
+            halo = acc * float(intensity)
+        if (float(tint_r), float(tint_g), float(tint_b)) != (1.0, 1.0, 1.0):
+            halo = halo * torch.tensor([float(tint_r), float(tint_g), float(tint_b)], device=img.device, dtype=img.dtype)
+        glow = halo
         out = img + halo                 # additive bloom; linear float, no clamp
         if float(halation) > 0.0:
             # L7.11 slice 6: film halation = the same thresholded highlights, blurred wider, collapsed to luma and
@@ -520,11 +556,16 @@ class Glow:
             hb = _blur(hl.unsqueeze(-1).expand(*hl.shape, 3).contiguous(), hrad)[..., :1]
             tint = torch.tensor([float(halation_tint_r), float(halation_tint_g), float(halation_tint_b)],
                                 device=img.device, dtype=img.dtype)
-            out = out + hb * tint * float(halation)
+            hterm = hb * tint * float(halation)
+            out = out + hterm
+            glow = glow + hterm
         rest = image[..., 3:]
         if rest.shape[-1]:
+            glow = torch.cat([glow, rest], dim=-1)
             out = torch.cat([out, rest], dim=-1)
-        return (out.contiguous(),)
+        if output_mode == "glow_only":
+            out = glow
+        return (out.contiguous(), glow.contiguous())
 
 
 @resilient
