@@ -18,6 +18,12 @@ const FIELDS = {
     NukeMax_WriteEXRPro: ["convert_from", "colour_space"],
     NukeMax_OCIORead: ["source_space", "working_space"],
     NukeMax_OCIOWrite: ["input_space", "output_space"],
+    // L7.11 slice 7: the sequence / video I/O nodes convert with apply_colorspace_convert, which reads $OCIO or the
+    // built-in studio config - the same config the lists route answers for an empty `config`.
+    NukeMax_EXRSequenceLoad: ["ocio_input_colorspace", "ocio_output_colorspace"],
+    NukeMax_EXRSequenceSave: ["ocio_input_colorspace", "ocio_output_colorspace"],
+    NukeMax_ProResSave: ["ocio_input_colorspace", "ocio_output_colorspace"],
+    NukeMax_VideoSequenceLoad: ["ocio_input_colorspace", "ocio_output_colorspace"],
 };
 
 let lastPointer = { clientX: 200, clientY: 200 };

@@ -277,6 +277,39 @@ def _lab_to_rgb(lab):
 _MATCH_STD_MIN = 1e-4  # guard: below this std, a channel is treated as flat (skip scaling, avoid /0)
 
 
+def _masked_pixels(rgb, mask):
+    """[N,3] pixels of rgb [B,H,W,3] where mask [B?,H,W] > 0.5 (mask broadcast over the batch, resized to rgb's
+    H/W by nearest). An empty selection falls back to every pixel, so a blank mask can never zero the stats."""
+    flat = rgb.reshape(-1, 3)
+    if mask is None:
+        return flat
+    m = mask.to(rgb.device, torch.float32)
+    if m.dim() == 2:
+        m = m.unsqueeze(0)
+    if m.dim() == 4:
+        m = m[..., 0]
+    if tuple(m.shape[-2:]) != tuple(rgb.shape[1:3]):
+        m = torch.nn.functional.interpolate(m.unsqueeze(1), size=tuple(rgb.shape[1:3]), mode="nearest")[:, 0]
+    if m.shape[0] != rgb.shape[0]:
+        m = m[:1].expand(rgb.shape[0], -1, -1) if m.shape[0] == 1 else m[: rgb.shape[0]]
+    sel = (m > 0.5).reshape(-1)
+    if sel.shape[0] != flat.shape[0] or not bool(sel.any()):
+        return flat
+    return flat[sel]
+
+
+def _cdl_xml(grade, cc_id="nukemax_match"):
+    """ASC CDL (.cc) for a gain/offset grade_info: _apply_grade does (x + offset) * gain = gain*x + gain*offset,
+    so slope = gain, CDL offset = gain*offset, power = 1, saturation = 1. Only exact when lift/gamma/contrast/sat
+    are identity - which is what _compute_match_grade produces."""
+    slope = grade["gain"]
+    off = [grade["gain"][i] * grade["offset"][i] for i in range(3)]
+    f = lambda v: " ".join(f"{x:.6f}" for x in v)
+    return (f'<ColorCorrection id="{cc_id}">\n  <SOPNode>\n    <Slope>{f(slope)}</Slope>\n'
+            f'    <Offset>{f(off)}</Offset>\n    <Power>1.000000 1.000000 1.000000</Power>\n  </SOPNode>\n'
+            f'  <SatNode>\n    <Saturation>1.000000</Saturation>\n  </SatNode>\n</ColorCorrection>')
+
+
 def _compute_match_grade(image_rgb, reference_rgb, match_strength):
     """Shot-to-shot color match, Reinhard-style statistical transfer in CIE Lab:
 
@@ -408,12 +441,14 @@ class NukeMax_OCIOGradeMatch:
     )
     CATEGORY = "NukeMax/Color"
     FUNCTION = "execute"
-    RETURN_TYPES = ("IMAGE", "STRING", "STRING")
-    RETURN_NAMES = ("image", "grade_info", "matched")
+    RETURN_TYPES = ("IMAGE", "STRING", "STRING", "STRING")
+    RETURN_NAMES = ("image", "grade_info", "matched", "cdl")
     OUTPUT_TOOLTIPS = ("Image color-matched toward the reference.",
                        "JSON grade_info for the computed correction - wire into OCIO Apply Grade to "
                        "stamp the same match elsewhere.",
-                       "Human-readable note on the match (Lab mean/std moved, per channel).")
+                       "Human-readable note on the match (Lab mean/std moved, per channel).",
+                       "The same correction as an ASC CDL <ColorCorrection> (slope/offset, power 1, sat 1) for "
+                       "OCIO CDL Transform or a grading suite. Ignores mix / clamp_output.")
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -428,22 +463,42 @@ class NukeMax_OCIOGradeMatch:
                         "tooltip": "How much of the computed correction to apply: 1.0 = full match, 0.0 = no correction."}),
             "mix": _mix_input(),
             "clamp_output": _clamp_output_input(),
+        }, "optional": {
+            # L7.11 slice 7 (NukeX MatchGrade split): learn on source -> reference, apply to image
+            "source": ("IMAGE", {"tooltip": "Optional: learn the match on this plate (source -> reference) and apply "
+                                 "it to `image`. Unwired = learn on `image` itself (the old behaviour)."}),
+            "source_mask": ("MASK", {"tooltip": "Optional: only pixels > 0.5 of the learning plate (source, else "
+                                     "image) feed the statistics. Empty mask = every pixel."}),
+            "reference_mask": ("MASK", {"tooltip": "Optional: only pixels > 0.5 of the reference feed the statistics. "
+                                        "Empty mask = every pixel."}),
         }}
 
-    def execute(self, image, reference, match_strength=1.0, mix=1.0, clamp_output=False):
+    def execute(self, image, reference, match_strength=1.0, mix=1.0, clamp_output=False,
+                source=None, source_mask=None, reference_mask=None):
         require_image_bhwc(image)
         require_image_bhwc(reference)
+        learn = image if source is None else source
+        if source is not None:
+            require_image_bhwc(source)
         ref = reference
-        if ref.shape[0] != image.shape[0] and ref.shape[0] == 1:
-            ref = ref.expand(image.shape[0], -1, -1, -1)
-        grade, stats = _compute_match_grade(image[..., :3], ref[..., :3], match_strength)
+        if ref.shape[0] != learn.shape[0] and ref.shape[0] == 1:
+            ref = ref.expand(learn.shape[0], -1, -1, -1)
+        if source_mask is None and reference_mask is None:
+            grade, stats = _compute_match_grade(learn[..., :3], ref[..., :3], match_strength)
+        else:
+            grade, stats = _compute_match_grade(_masked_pixels(learn[..., :3], source_mask),
+                                                _masked_pixels(ref[..., :3], reference_mask), match_strength)
         out = _apply_grade_full(image, grade, mix, clamp_output)
         note = (f"Lab mean image->ref: L {stats['image_lab_mean'][0]:.3f}->{stats['reference_lab_mean'][0]:.3f}, "
                 f"a {stats['image_lab_mean'][1]:.3f}->{stats['reference_lab_mean'][1]:.3f}, "
                 f"b {stats['image_lab_mean'][2]:.3f}->{stats['reference_lab_mean'][2]:.3f}; "
                 f"gain={[round(g, 4) for g in grade['gain']]} offset={[round(o, 4) for o in grade['offset']]} "
                 f"at strength={match_strength:.2f}")
-        return (out, _grade_info_to_json(grade), note)
+        if source is not None or source_mask is not None or reference_mask is not None:
+            note += (f"; learned on {'source' if source is not None else 'image'}"
+                     f"{' (masked)' if source_mask is not None else ''} -> reference"
+                     f"{' (masked)' if reference_mask is not None else ''}, applied to image")
+        return (out, _grade_info_to_json(grade), note, _cdl_xml(grade))
 
 
 @resilient
