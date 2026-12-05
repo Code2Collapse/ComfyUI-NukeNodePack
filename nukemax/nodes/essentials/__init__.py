@@ -886,9 +886,47 @@ def _median_rows_per_strip(channels: int, radius: int, width: int, budget: int) 
     return max(1, int(budget) // per_row)
 
 
+def _temporal_denoise(image, mode, radius, motion_compensate, threshold):
+    """L7.11 slice 8 (clean-room): per frame t, align frames t-radius..t+radius to t, then take the per-pixel median
+    or mean. Alignment = backward warp of frame s by the flow t->s (pure-torch LK from flow/, so no cv2 8-bit
+    clip of HDR values). A neighbour pixel further than `threshold` (max abs RGB) from frame t is dropped at that
+    pixel (ghost guard). Alpha is left untouched. Frames are processed one at a time to bound memory."""
+    from ...core import flow as nflow
+    from ..flow import _farneback_like_flow
+    rgb, alpha = _split(image)
+    B = rgb.shape[0]
+    x = rgb.permute(0, 3, 1, 2).contiguous()  # B,3,H,W
+    y = _luma(rgb).unsqueeze(1)  # B,1,H,W
+    out = torch.empty_like(x)
+    for t in range(B):
+        cur = x[t:t + 1]
+        stack, keep = [cur], [torch.ones_like(cur[:, :1], dtype=torch.bool)]
+        for s in range(max(0, t - radius), min(B, t + radius + 1)):
+            if s == t:
+                continue
+            nb = x[s:s + 1]
+            if motion_compensate:
+                fl = _farneback_like_flow(y[t:t + 1], y[s:s + 1])  # maps a pixel of t to its place in s
+                nb = nflow.backward_warp(nb, fl)
+            stack.append(nb)
+            if threshold > 0:
+                keep.append((nb - cur).abs().amax(dim=1, keepdim=True) <= threshold)
+            else:
+                keep.append(torch.ones_like(cur[:, :1], dtype=torch.bool))
+        v = torch.cat(stack, 0)  # N,3,H,W
+        m = torch.cat(keep, 0).expand_as(v)  # N,3,H,W
+        if mode == "mean":
+            w = m.to(v.dtype)
+            out[t] = (v * w).sum(0) / w.sum(0)
+        else:
+            # masked median: dropped samples become NaN, nanmedian ignores them (frame t is always kept).
+            out[t] = torch.where(m, v, torch.full_like(v, float("nan"))).nanmedian(dim=0).values
+    return _join(out.permute(0, 2, 3, 1), alpha)
+
+
 @resilient
 class Median:
-    DESCRIPTION = "Median filter (salt-and-pepper / grain denoise). size = window radius."
+    DESCRIPTION = "Median filter (salt-and-pepper / grain denoise). size = window radius. Optional temporal pass (median/mean over motion-compensated neighbouring frames) for video grain."
     CATEGORY = "NukeMax/Filter"
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE",)
@@ -902,10 +940,24 @@ class Median:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch to median-filter (alpha is preserved)."}),
-                             "size": ("INT", {"default": 1, "min": 1, "max": 8, "tooltip": "Window radius in pixels (kernel width 2*size+1). Raising it removes larger speckles and smooths more detail; lowering it preserves finer structure."})}}
+                             "size": ("INT", {"default": 1, "min": 1, "max": 8, "tooltip": "Window radius in pixels (kernel width 2*size+1). Raising it removes larger speckles and smooths more detail; lowering it preserves finer structure."})},
+                "optional": {
+                    # L7.11 slice 8: opt-in temporal denoise. Defaults keep the old spatial-only output bit-identical.
+                    "temporal_mode": (("off", "median", "mean"), {"default": "off", "tooltip": "Temporal denoise across neighbouring frames of the batch (run before the spatial median). off = spatial only (old behaviour). median = per-pixel median of the aligned frames (keeps edges, removes grain and dropouts). mean = average of the aligned frames (strongest grain reduction)."}),
+                    "temporal_radius": ("INT", {"default": 1, "min": 1, "max": 4, "tooltip": "Frames on each side used by the temporal pass (window 2*radius+1, clipped at the clip ends). More frames = less noise, more risk of ghosting on fast motion."}),
+                    "motion_compensate": ("BOOLEAN", {"default": True, "tooltip": "Align each neighbour to the current frame with optical flow (pure-torch multi-scale Lucas-Kanade) before combining. Off = no alignment (frames combined as they are), only for locked-off shots."}),
+                    "temporal_threshold": ("FLOAT", {"default": 0.1, "min": 0.0, "max": 100.0, "step": 0.005, "tooltip": "Ghost guard: an aligned neighbour pixel whose RGB differs from the current frame by more than this (max abs, image units) is ignored at that pixel, so occlusions and flow errors fall back to the current frame. 0 = no guard."}),
+                    "spatial": ("BOOLEAN", {"default": True, "tooltip": "Run the spatial median (size) after the temporal pass. Turn off for a temporal-only denoise that keeps fine spatial detail."}),
+                }}
 
-    def execute(self, image, size):
+    def execute(self, image, size, temporal_mode="off", temporal_radius=1, motion_compensate=True,
+                temporal_threshold=0.1, spatial=True):
         require_image_bhwc(image)
+        if temporal_mode in ("median", "mean") and image.shape[0] > 1:
+            image = _temporal_denoise(image, temporal_mode, int(temporal_radius), bool(motion_compensate),
+                                      float(temporal_threshold))
+        if not spatial:
+            return (image.contiguous(),)
         r = int(size)
         rgb, alpha = _split(image)
         x = rgb.permute(0, 3, 1, 2)

@@ -246,6 +246,10 @@ ComfyUI with this pack and fails on an import failure, no registered node, or a 
 - Text (fixed 2026-11-04) no longer clamps the plate, so a slate on an EXR keeps its highlights and negative values.
 - Median (fixed 2026-11-04) works one frame at a time in row strips, so large sizes on HD/4K plates no longer run out
   of memory (size 8 on one 1080p frame needed about 7 GB). The result is unchanged.
+- Median temporal denoise (2026-12-05, opt-in): `temporal_mode` median/mean combines up to 4 frames on each side,
+  aligned to the current frame by optical flow (`motion_compensate`), with a `temporal_threshold` ghost guard and a
+  `spatial` switch for temporal-only use. Defaults (off) give the old output exactly. On a synthetic 1 px/frame pan
+  the aligned 3-frame median cut the noise error from 0.050 to 0.041 (0.047 without alignment); not tested on real plates.
 - Merge screen (fixed 2026-11-04) follows Foundry's formula exactly: A+B-AB only where both A and B lie between 0
   and 1, otherwise the larger one. Negative (footroom) values used to blend.
 - Sharpen and Median (fixed 2026-11-04) run on images smaller than their size (they raised a padding error).
@@ -293,7 +297,7 @@ ComfyUI with this pack and fails on an import failure, no registered node, or a 
 - Very small images (fixed 2026-11-06): an image 1, 3 or 4 pixels tall is no longer mistaken for channels-first data
   (FFT Texture Synthesis returned the wrong channel count; Hair-Aware Choke and Normal-Aware Edge Blur crashed).
 - All temporal nodes operate batch-first (B = T), no per-frame Python loops in the hot path.
-- Dual-output convention: where a node has both a classical VFX output and an AI-consumable output, the classical socket comes first (left) and the AI one after it. This is a design convention followed by many nodes; it is not checked by a test, and some nodes (for example the keyers) do not follow it.
+- Dual-output convention: where a node has both a classical VFX output and an AI-consumable output, the classical socket comes first (left) and the AI one after it. A registry test checks the order, that no output mixes two types (such as IMAGE,LATENT) and that output names match the outputs. The keyers have no AI-side output yet.
 - Works inside subgraphs: each node's run status and plain-English error, NkScript copy / paste and the Mocha file drop all follow nodes that live inside (nested) subgraphs.
 - NkScript (Ctrl+Shift+C / V, NkScript Parse / Serialize) reads braced values as Nuke does: numbers are a list, words are text. It also took over ComfyUI-CustomNodePacks' TCL Parse / Serialize: saved ones load as the NkScript nodes.
 - EXR Sequence Read / Write took over ComfyUI-CustomNodePacks' Load / Save EXR: `single_file` on Read and `file_path` on Write run that engine unchanged. That is OpenImageIO first, named AOV channels, compression, metadata, an alpha channel and an `info_json` output. Saved ones load as these nodes and write the same files (only OpenImageIO's write time stamp differs).
