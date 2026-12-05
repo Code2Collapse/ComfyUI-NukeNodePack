@@ -327,29 +327,37 @@ class Difference:
 
 @resilient
 class Despill:
-    DESCRIPTION = "Suppress green/blue screen spill: clamp the screen channel toward the average of the other two."
+    DESCRIPTION = ("Suppress green/blue screen spill: limit the screen channel to max (default) or average of the other two. "
+                   "Optional: luminance respill (adds the removed spill back as grey, so skin does not go dark) and a spill-map output.")
     CATEGORY = "NukeMax/Keying"; FUNCTION = "execute"
-    RETURN_TYPES = ("IMAGE",); RETURN_NAMES = ("image",)
-    OUTPUT_TOOLTIPS = ("Spill-suppressed image with alpha preserved; connect to Premult, Merge, or Color nodes.",)
+    RETURN_TYPES = ("IMAGE", "MASK"); RETURN_NAMES = ("image", "spill_map")
+    OUTPUT_TOOLTIPS = ("Spill-suppressed image with alpha preserved; connect to Premult, Merge, or Color nodes.",
+                       "Amount of spill removed per pixel (0 = none, not clamped above 1 for HDR); use it to mask a respill grade.")
     @classmethod
     def IS_CHANGED(cls, **k): return hash_args_and_kwargs(**k)
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {"image": ("IMAGE", {"tooltip": "Input image batch with green or blue screen spill to suppress (alpha is preserved)."}),
-                "screen": (("green", "blue"), {"default": "green", "tooltip": "Screen color channel to clamp down toward the maximum of the other two channels."}),
-                "amount": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Strength of spill suppression. Raising it removes more green/blue cast; 0 leaves the image unchanged."})}}
-    def execute(self, image, screen, amount):
+                "screen": (("green", "blue"), {"default": "green", "tooltip": "Screen color channel to clamp down toward the other two channels."}),
+                "amount": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Strength of spill suppression. Raising it removes more green/blue cast; 0 leaves the image unchanged."})},
+                "optional": {
+                "limit": (("max", "average"), {"default": "max", "tooltip": "Limit for the screen channel: max of the other two (gentle, default) or their average (stronger, removes more spill)."}),
+                "respill": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Add this fraction of the removed spill back to all three channels as luminance (0 = off, identical to before)."})}}
+    def execute(self, image, screen, amount, limit="max", respill=0.0):
         require_image_bhwc(image)
         rgb, a = _split(image); out = rgb.clone()
         r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
         amt = float(amount)
-        if screen == "green":
-            limit = torch.maximum(r, b)
-            out[..., 1] = torch.where(g > limit, g + (limit - g) * amt, g)
-        else:
-            limit = torch.maximum(r, g)
-            out[..., 2] = torch.where(b > limit, b + (limit - b) * amt, b)
-        return (_join(out, a),)
+        ch = 1 if screen == "green" else 2
+        o1, o2 = (r, b) if screen == "green" else (r, g)
+        lim = torch.maximum(o1, o2) if limit != "average" else (o1 + o2) * 0.5
+        src = rgb[..., ch]
+        out[..., ch] = torch.where(src > lim, src + (lim - src) * amt, src)
+        spill = (src - out[..., ch]).clamp(min=0.0)
+        rs = float(respill)
+        if rs > 0.0:
+            out = out + (spill * rs).unsqueeze(-1)
+        return (_join(out, a), spill.contiguous())
 
 
 # ───────────────────────── Filter ─────────────────────────
