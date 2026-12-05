@@ -268,8 +268,15 @@ class ZDefocus:
             "focus_depth": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Normalized depth value kept sharply in focus. Raising it focuses farther back; lowering it focuses closer."}),
             "max_blur": ("FLOAT", {"default": 24.0, "min": 0.0, "max": 128.0, "step": 1.0, "tooltip": "Maximum blur radius in pixels at the farthest distance from focus_depth. Raising it increases out-of-focus blur; 0 disables blur."}),
             "layers": ("INT", {"default": 6, "min": 2, "max": 16, "tooltip": "Number of discrete depth blur bands composited. Raising it produces smoother depth transitions at higher compute cost."}),
+        }, "optional": {
+            # L7.11 slice 4: appended optional inputs; the defaults reproduce the old output bit for bit.
+            "band_blend": (["hard", "smooth"], {"default": "hard", "tooltip": "How neighbouring depth bands meet. hard = the original stepped bands (visible seams on depth ramps); smooth = each pixel mixes the two nearest band blurs by its exact defocus amount, so ramps defocus without steps."}),
+            "bokeh": (["gaussian", "disc", "polygon"], {"default": "gaussian", "tooltip": "Shape of the out-of-focus blur. gaussian = the original soft blur; disc = round lens bokeh; polygon = N-blade aperture bokeh (see blades / blade_rotation). disc/polygon are slower (FFT per band)."}),
+            "blades": ("INT", {"default": 6, "min": 3, "max": 12, "tooltip": "Aperture blade count for bokeh=polygon. Ignored for gaussian and disc."}),
+            "blade_rotation": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 360.0, "step": 1.0, "tooltip": "Rotation of the polygon aperture in degrees for bokeh=polygon. Ignored otherwise."}),
         }}
-    def execute(self, image, depth, focus_depth, max_blur, layers):
+    def execute(self, image, depth, focus_depth, max_blur, layers, band_blend="hard", bokeh="gaussian",
+                blades=6, blade_rotation=0.0):
         require_image_bhwc(image)
         check_frame_counts(image.shape[0], depth.shape[0], "image", "depth")   # A22 L9.137
         rgb, a = _split(image)
@@ -281,16 +288,47 @@ class ZDefocus:
         denom = max(focus_depth, 1.0 - focus_depth, 1e-3)
         coc = (coc / denom).clamp(0, 1)  # [B,H,W] normalised blur strength
         n = int(layers)
+        if band_blend not in ("hard", "smooth"):
+            raise ValueError(f"band_blend must be 'hard' or 'smooth', got {band_blend!r}.")
+        if bokeh not in ("gaussian", "disc", "polygon"):
+            raise ValueError(f"bokeh must be 'gaussian', 'disc' or 'polygon', got {bokeh!r}.")
+        if bokeh == "gaussian":
+            blur = lambda radius: _sep_blur(rgb, radius, radius)  # noqa: E731  (original path)
+        else:
+            nblades = int(blades) if bokeh == "polygon" else 0
+            blur = lambda radius: _aperture_blur(rgb, radius, nblades, float(blade_rotation))  # noqa: E731
+        if band_blend == "smooth":
+            # Tent weights over the bands (they sum to 1): pixel at position p = coc*(n-1) mixes
+            # band floor(p) and floor(p)+1 linearly. Band 0 is the sharp plate.
+            pos = coc * (n - 1)
+            out = torch.zeros_like(rgb)
+            for i in range(n):
+                w = (1.0 - (pos - i).abs()).clamp(min=0.0).to(rgb.dtype).unsqueeze(-1)
+                if not bool((w > 0).any()):
+                    continue
+                band = rgb if i == 0 else blur(i / (n - 1) * max_blur)
+                out = out + band * w
+            return (_join(out, a),)
         out = rgb.clone()
         # Composite progressively-blurred copies, selecting each by a CoC band.
         for i in range(1, n):
             t = i / (n - 1)
             radius = t * max_blur
-            blurred = _sep_blur(rgb, radius, radius)
+            blurred = blur(radius)
             lo = (i - 0.5) / (n - 1)
             w = (coc >= lo).to(rgb.dtype).unsqueeze(-1)
             out = out * (1 - w) + blurred * w
         return (_join(out, a),)
+
+
+def _aperture_blur(rgb_bhwc, radius, blades, rot_deg):
+    """Disc (blades=0) or N-blade polygon bokeh blur of radius px; reuses the LensBlur aperture kernel."""
+    from ..lens.optics_look import aperture_kernel, _fft_blur
+    if radius < 0.75:
+        return rgb_bhwc
+    x = rgb_bhwc.movedim(-1, 1).float()
+    k, ks = aperture_kernel(radius, blades, rot_deg, x.device)
+    return _fft_blur(x, k, ks).movedim(1, -1).to(rgb_bhwc.dtype)
 
 
 @resilient
