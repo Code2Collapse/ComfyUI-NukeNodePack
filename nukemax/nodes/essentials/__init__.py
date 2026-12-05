@@ -190,6 +190,63 @@ def _grade_per_channel(image, scal, texts, mask, black_clamp, white_clamp, rever
     return torch.cat([out, image[..., nc:]], dim=-1).contiguous() if image.shape[-1] > nc else out.contiguous()
 
 
+_GRADE_CHANNELS = {"auto": None, "rgb": (0, 1, 2), "rgba": (0, 1, 2, 3), "red": (0,), "green": (1,),
+                   "blue": (2,), "alpha": (3,), "rg": (0, 1), "rb": (0, 2), "gb": (1, 2)}
+
+
+def _grade_selected(image, scal, texts, mask, black_clamp, white_clamp, reverse, mix, channels, unpremult_by,
+                    unpremult_mask):
+    """L7.11 slice 9: Grade restricted to chosen channels and/or wrapped in unpremult -> grade -> premult."""
+    C = image.shape[-1]
+    sel = _GRADE_CHANNELS.get(channels, "bad")
+    if sel == "bad":
+        raise ValueError(f"Grade: channels = {channels!r} is not one of {', '.join(_GRADE_CHANNELS)}.")
+    if sel is None:  # auto: RGB, plus alpha when a knob gives 4 values (the old rule)
+        four = any(len(_parse_rgba(t, k)) == 4 for k, t in texts.items() if t)
+        sel = (0, 1, 2, 3) if (C >= 4 and four) else (0, 1, 2)
+    if 3 in sel and C < 4:
+        if sel == (3,):
+            raise ValueError("Grade: channels = alpha but this image has no alpha channel. Pick rgb, or feed RGBA.")
+        sel = tuple(c for c in sel if c < 3)
+    x = image
+    a = None
+    if unpremult_by == "alpha":
+        if C < 4:
+            raise ValueError("Grade: unpremult_by = alpha but this image has no alpha. Connect unpremult_mask and "
+                             "pick mask, or set unpremult_by = none.")
+        a = image[..., 3:4]
+    elif unpremult_by == "mask":
+        if unpremult_mask is None:
+            raise ValueError("Grade: unpremult_by = mask needs the unpremult_mask input connected.")
+        a = _mask_like(unpremult_mask, image)
+        if a.shape[0] != image.shape[0]:
+            a = a.expand(image.shape[0], -1, -1, -1)
+    if a is not None:
+        safe = a.clamp(min=1e-5)
+        rgb = torch.where(a > 1e-5, image[..., :3] / safe, image[..., :3])
+        x = torch.cat([rgb, image[..., 3:]], -1)
+    # Grade every channel with per-channel knob vectors, then keep only the selected ones.
+    full = {}
+    for k in _GRADE_KNOBS:
+        v = _parse_rgba(texts[k], k) if texts.get(k) else [float(scal[k])]
+        if len(v) == 1:
+            v = v * 4
+        elif len(v) == 3:
+            v = v + [float(scal[k])]
+        full[k] = v
+    nc = min(C, 4)
+    gtexts = {k: " ".join(str(f) for f in full[k][:nc]) for k in _GRADE_KNOBS}
+    # _grade_per_channel grades all nc channels when every knob has nc values (nc == 4 needs 4 values).
+    graded = _grade_per_channel(x[..., :nc], scal, gtexts, mask, black_clamp, white_clamp, reverse, mix)
+    out = x.clone()
+    for c in sel:
+        out[..., c] = graded[..., c]
+    if a is not None:
+        # premultiply back by the same matte; zero-alpha pixels keep their input colour (as Unpremult guards)
+        out = torch.cat([torch.where(a > 1e-5, out[..., :3] * a, out[..., :3]), out[..., 3:]], -1)
+    return out.contiguous()
+
+
 @resilient
 class Grade:
     DESCRIPTION = ("Nuke Grade: blackpoint/whitepoint remap to lift/gain, multiply, offset and gamma, exactly as "
@@ -234,14 +291,28 @@ class Grade:
                 f"Per-channel {k}: 'r g b a', 'r,g,b,a', 'r g b' or one number. Empty = use the {k} slider. "
                 "A 4th value grades the alpha channel of an RGBA image (then every knob grades alpha).")})
                for k in _GRADE_KNOBS},
+            # L7.11 slice 9, appended: Nuke Grade 'channels' and 'unpremult by'. Defaults = old output exactly.
+            "channels": (list(_GRADE_CHANNELS), {"default": "auto", "tooltip":
+                "Which channels the grade touches. auto = RGB (plus alpha when a *_rgba knob gives 4 values), as "
+                "before. rgb / rgba / red / green / blue / alpha / rg / rb / gb restrict it; other channels pass "
+                "through."}),
+            "unpremult_by": (["none", "alpha", "mask"], {"default": "none", "tooltip":
+                "Nuke 'unpremult by': divide RGB by this matte before the grade and multiply back after, so a "
+                "premultiplied image grades without dark edges. alpha = the image's own alpha; mask = the "
+                "unpremult_mask input. Zero-alpha pixels are left alone."}),
+            "unpremult_mask": ("MASK", {"tooltip": "Matte used when unpremult_by = mask (resized to the image)."}),
         }}
 
     def execute(self, image, blackpoint, whitepoint, lift, gain, multiply, offset, gamma, mask=None,
-                black_clamp=True, white_clamp=False, reverse=False, mix=1.0, **rgba):
+                black_clamp=True, white_clamp=False, reverse=False, mix=1.0, channels="auto",
+                unpremult_by="none", unpremult_mask=None, **rgba):
         require_image_bhwc(image)
         scal = dict(blackpoint=blackpoint, whitepoint=whitepoint, lift=lift, gain=gain, multiply=multiply,
                     offset=offset, gamma=gamma)
         texts = {k: str(rgba.get(f"{k}_rgba") or "").strip() for k in _GRADE_KNOBS}
+        if channels != "auto" or unpremult_by != "none":
+            return (_grade_selected(image, scal, texts, mask, black_clamp, white_clamp, reverse, mix, channels,
+                                    unpremult_by, unpremult_mask),)
         if any(texts.values()):
             return (_grade_per_channel(image, scal, texts, mask, black_clamp, white_clamp, reverse, mix),)
         rgb, alpha = _split(image)
