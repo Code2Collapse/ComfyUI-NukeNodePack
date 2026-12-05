@@ -72,7 +72,43 @@ def _cc_range_inputs():
                                   "tooltip": "Luminance where the shadows range has fully faded out (Nuke lookup)."})
     d["highlights_start"] = ("FLOAT", {"default": 0.5, "min": 0.0, "max": 0.999, "step": 0.005,
                                        "tooltip": "Luminance where the highlights range starts fading in; full at 1.0."})
+    # L7.11 slice 11, appended: editable range lookup curves (Nuke ColorCorrect "ranges" tab). Empty = the
+    # built-in smoothstep curves above (bit-identical). Otherwise JSON control points [[luminance, weight], ...]
+    # joined piecewise-linearly, held flat outside the first/last point; weights clamped to [0, 1].
+    d["shadows_curve"] = ("STRING", {"default": "", "multiline": False,
+                                     "tooltip": "Optional shadows weighting curve: JSON [[lum, weight], ...], e.g. "
+                                                "[[0,1],[0.2,0]]. Empty = smoothstep to shadows_end."})
+    d["highlights_curve"] = ("STRING", {"default": "", "multiline": False,
+                                        "tooltip": "Optional highlights weighting curve: JSON [[lum, weight], ...], "
+                                                   "e.g. [[0.4,0],[1,1]]. Empty = smoothstep from highlights_start."})
     return d
+
+
+def _cc_parse_curve(text):
+    """Parse a JSON control-point list; returns sorted [(x, y)] or None for empty. Raises ValueError if malformed."""
+    if text is None or not str(text).strip():
+        return None
+    import json
+    try:
+        pts = json.loads(text)
+        pts = sorted((float(p[0]), min(1.0, max(0.0, float(p[1])))) for p in pts)
+    except (ValueError, TypeError, IndexError, KeyError) as e:
+        raise ValueError(f"ColorCorrect range curve must be JSON [[lum, weight], ...]: {e}") from e
+    if not pts:
+        raise ValueError("ColorCorrect range curve needs at least one [lum, weight] point")
+    return pts
+
+
+def _cc_eval_curve(pts, lum):
+    xs = torch.tensor([p[0] for p in pts], dtype=lum.dtype, device=lum.device)
+    ys = torch.tensor([p[1] for p in pts], dtype=lum.dtype, device=lum.device)
+    if len(pts) == 1:
+        return torch.full_like(lum, float(ys[0]))
+    x = lum.clamp(float(xs[0]), float(xs[-1]))
+    i = torch.searchsorted(xs.contiguous(), x.contiguous(), right=True).clamp(1, len(pts) - 1)
+    x0, x1, y0, y1 = xs[i - 1], xs[i], ys[i - 1], ys[i]
+    t = ((x - x0) / (x1 - x0).clamp(min=1e-12)).clamp(0.0, 1.0)
+    return y0 + (y1 - y0) * t
 
 
 def _smoothstep(e0, e1, x):
@@ -80,9 +116,10 @@ def _smoothstep(e0, e1, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def cc_range_weights(lum, shadows_end=0.09, highlights_start=0.5):
-    ws = 1.0 - _smoothstep(0.0, float(shadows_end), lum)
-    wh = _smoothstep(float(highlights_start), 1.0, lum)
+def cc_range_weights(lum, shadows_end=0.09, highlights_start=0.5, shadows_curve=None, highlights_curve=None):
+    sc, hc = _cc_parse_curve(shadows_curve), _cc_parse_curve(highlights_curve)
+    ws = 1.0 - _smoothstep(0.0, float(shadows_end), lum) if sc is None else _cc_eval_curve(sc, lum)
+    wh = _smoothstep(float(highlights_start), 1.0, lum) if hc is None else _cc_eval_curve(hc, lum)
     wm = (1.0 - ws - wh).clamp(min=0.0)
     tot = (ws + wm + wh).clamp(min=1e-6)
     return ws / tot, wm / tot, wh / tot
@@ -104,7 +141,8 @@ def _cc_apply_ranges(out, ranges):
     if all(vals[f"{r}_{k}"] == dv for r in _CC_RANGES for k, dv, _, _ in _CC_ROW):
         return out
     lum = out[..., 0] * _LUMA[0] + out[..., 1] * _LUMA[1] + out[..., 2] * _LUMA[2]
-    ws = cc_range_weights(lum, ranges.get("shadows_end", 0.09), ranges.get("highlights_start", 0.5))
+    ws = cc_range_weights(lum, ranges.get("shadows_end", 0.09), ranges.get("highlights_start", 0.5),
+                          ranges.get("shadows_curve", ""), ranges.get("highlights_curve", ""))
     acc = torch.zeros_like(out)
     for r, w in zip(_CC_RANGES, ws):
         row = _cc_row(out, *(vals[f"{r}_{k}"] for k, _, _, _ in _CC_ROW))
