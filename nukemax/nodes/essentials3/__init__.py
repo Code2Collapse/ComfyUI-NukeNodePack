@@ -274,9 +274,18 @@ class ZDefocus:
             "bokeh": (["gaussian", "disc", "polygon"], {"default": "gaussian", "tooltip": "Shape of the out-of-focus blur. gaussian = the original soft blur; disc = round lens bokeh; polygon = N-blade aperture bokeh (see blades / blade_rotation). disc/polygon are slower (FFT per band)."}),
             "blades": ("INT", {"default": 6, "min": 3, "max": 12, "tooltip": "Aperture blade count for bokeh=polygon. Ignored for gaussian and disc."}),
             "blade_rotation": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 360.0, "step": 1.0, "tooltip": "Rotation of the polygon aperture in degrees for bokeh=polygon. Ignored otherwise."}),
+            # L7.11 slice 12: depth modes, focal point, size in pixels, occlusion. Defaults = old output.
+            "depth_mode": (["normalized", "distance", "inverse_distance"], {"default": "normalized", "tooltip": "How the depth map is read. normalized = the original 0=near..1=far map, blur grows linearly away from focus_depth; distance = raw camera distance (larger = farther); inverse_distance = 1/distance (larger = nearer, e.g. many monocular depth models). The two physical modes use the thin-lens circle of confusion |1 - focal/z| and focus on focal_distance."}),
+            "focal_distance": ("FLOAT", {"default": 1.0, "min": 0.0001, "max": 1000000.0, "step": 0.01, "tooltip": "Focus plane as a camera distance (same units as the depth map in distance mode; inverse_distance maps are inverted first). Only used by distance / inverse_distance without a focal point."}),
+            "use_focal_point": ("BOOLEAN", {"default": False, "tooltip": "Pick the focus from the depth map itself: the depth sampled at focal_x, focal_y (per frame) becomes the focus plane, overriding focus_depth / focal_distance."}),
+            "focal_x": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.001, "tooltip": "Horizontal position of the focal point (0 = left, 1 = right). Only with use_focal_point."}),
+            "focal_y": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.001, "tooltip": "Vertical position of the focal point (0 = top, 1 = bottom). Only with use_focal_point."}),
+            "size": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1024.0, "step": 0.5, "tooltip": "Blur size in pixels per unit of circle of confusion (Nuke size); max_blur then acts as the maximum (Nuke maximum) clamp. 0 = original behaviour (blur reaches max_blur at the farthest normalised distance; physical modes normalise to the frame's largest CoC)."}),
+            "occlusion": ("BOOLEAN", {"default": False, "tooltip": "Foreground-over-background layering: depth layers are blurred with their own coverage and composited back to front, so a sharp subject is not smeared by the blurred background behind it and a blurred foreground spreads over what is behind it. Uses hard bands (band_blend is ignored); slower."}),
         }}
     def execute(self, image, depth, focus_depth, max_blur, layers, band_blend="hard", bokeh="gaussian",
-                blades=6, blade_rotation=0.0):
+                blades=6, blade_rotation=0.0, depth_mode="normalized", focal_distance=1.0,
+                use_focal_point=False, focal_x=0.5, focal_y=0.5, size=0.0, occlusion=False):
         require_image_bhwc(image)
         check_frame_counts(image.shape[0], depth.shape[0], "image", "depth")   # A22 L9.137
         rgb, a = _split(image)
@@ -284,9 +293,17 @@ class ZDefocus:
         if d.shape[1:3] != rgb.shape[1:3]:
             d = F.interpolate(d.unsqueeze(1), size=rgb.shape[1:3], mode="bilinear",
                               align_corners=False).squeeze(1)
-        coc = (d - focus_depth).abs()  # 0 at focus .. up to ~max(focus,1-focus)
-        denom = max(focus_depth, 1.0 - focus_depth, 1e-3)
-        coc = (coc / denom).clamp(0, 1)  # [B,H,W] normalised blur strength
+        if depth_mode not in ("normalized", "distance", "inverse_distance"):
+            raise ValueError(f"depth_mode must be 'normalized', 'distance' or 'inverse_distance', got {depth_mode!r}.")
+        default_path = (depth_mode == "normalized" and not use_focal_point and float(size) <= 0.0)
+        if default_path:
+            coc = (d - focus_depth).abs()  # 0 at focus .. up to ~max(focus,1-focus)
+            denom = max(focus_depth, 1.0 - focus_depth, 1e-3)
+            coc = (coc / denom).clamp(0, 1)  # [B,H,W] normalised blur strength
+            near = d < focus_depth
+        else:
+            coc, near = _zdefocus_coc(d, depth_mode, focus_depth, focal_distance, use_focal_point,
+                                      focal_x, focal_y, float(size), float(max_blur))
         n = int(layers)
         if band_blend not in ("hard", "smooth"):
             raise ValueError(f"band_blend must be 'hard' or 'smooth', got {band_blend!r}.")
@@ -297,6 +314,8 @@ class ZDefocus:
         else:
             nblades = int(blades) if bokeh == "polygon" else 0
             blur = lambda radius: _aperture_blur(rgb, radius, nblades, float(blade_rotation))  # noqa: E731
+        if occlusion:
+            return (_join(_zdefocus_layered(rgb, coc, near, n, max_blur, bokeh, blades, blade_rotation), a),)
         if band_blend == "smooth":
             # Tent weights over the bands (they sum to 1): pixel at position p = coc*(n-1) mixes
             # band floor(p) and floor(p)+1 linearly. Band 0 is the sharp plate.
@@ -319,6 +338,68 @@ class ZDefocus:
             w = (coc >= lo).to(rgb.dtype).unsqueeze(-1)
             out = out * (1 - w) + blurred * w
         return (_join(out, a),)
+
+
+def _zdefocus_coc(d, depth_mode, focus_depth, focal_distance, use_focal_point, fx, fy, size, max_blur):
+    """L7.11 slice 12: normalised CoC [B,H,W] in 0..1 (1 = max_blur px) and the near-of-focus mask.
+
+    normalized: |d - f| (f in map units). distance / inverse_distance: thin-lens |1 - f/z| with z the
+    camera distance (inverse maps are inverted). size > 0: radius = size * raw CoC px, clamped by max_blur;
+    size == 0: normalised by max(f, 1-f) (normalized) or by the frame's largest CoC (physical modes)."""
+    B, H, W = d.shape
+    d = d.float()
+    if depth_mode == "inverse_distance":
+        z = 1.0 / d.clamp(min=1e-6)
+    else:
+        z = d
+    if use_focal_point:
+        xi = min(W - 1, max(0, int(round(float(fx) * (W - 1)))))
+        yi = min(H - 1, max(0, int(round(float(fy) * (H - 1)))))
+        f = z[:, yi, xi].view(B, 1, 1)
+    elif depth_mode == "normalized":
+        f = torch.full((B, 1, 1), float(focus_depth), dtype=z.dtype, device=z.device)
+    else:
+        f = torch.full((B, 1, 1), float(focal_distance), dtype=z.dtype, device=z.device)
+    if depth_mode == "normalized":
+        raw = (z - f).abs()
+        norm = torch.maximum(f, 1.0 - f).clamp(min=1e-3)
+    else:
+        z = z.clamp(min=1e-6)
+        raw = (1.0 - f / z).abs()
+        norm = raw.amax(dim=(1, 2), keepdim=True).clamp(min=1e-6)
+    near = z < f
+    if size > 0.0:
+        coc = (raw * size / max(max_blur, 1e-6)).clamp(0, 1) if max_blur > 0 else torch.zeros_like(raw)
+    else:
+        coc = (raw / norm).clamp(0, 1)
+    return coc, near
+
+
+def _zdefocus_layered(rgb, coc, near, n, max_blur, bokeh, blades, blade_rotation):
+    """L7.11 slice 12: occlusion-aware ZDefocus. Each (side, band) layer is blurred premultiplied with its
+    own coverage and composited 'over' back to front: far side from largest CoC to the focus plane, then
+    near side from the focus plane outwards, so nearer layers always sit on top."""
+    idx = torch.round(coc * (n - 1)).long()  # band per pixel
+    def blur(x, radius):
+        if bokeh == "gaussian":
+            return _sep_blur(x, radius, radius)
+        nb = int(blades) if bokeh == "polygon" else 0
+        return _aperture_blur(x, radius, nb, float(blade_rotation))
+    order = [(False, i) for i in range(n - 1, -1, -1)] + [(True, i) for i in range(n)]
+    acc = torch.zeros_like(rgb)
+    acc_a = torch.zeros_like(rgb[..., :1])
+    for is_near, i in order:
+        m = ((idx == i) & (near == is_near)).to(rgb.dtype).unsqueeze(-1)
+        if not bool((m > 0).any()):
+            continue
+        layer = torch.cat([rgb * m, m], dim=-1)
+        if i > 0:
+            layer = blur(layer, i / (n - 1) * max_blur)
+        la = layer[..., 3:4].clamp(0, 1)
+        acc = acc * (1 - la) + layer[..., :3]
+        acc_a = acc_a * (1 - la) + la
+    out = acc / acc_a.clamp(min=1e-6)
+    return torch.where(acc_a > 1e-4, out, rgb)
 
 
 def _aperture_blur(rgb_bhwc, radius, blades, rot_deg):
