@@ -223,3 +223,10 @@ export function eventToLocal(rect, clientX, clientY, logicalW, logicalH) {
   const ky = rect.height > 0 && logicalH > 0 ? logicalH / rect.height : 1;
   return [(clientX - rect.left) * kx, (clientY - rect.top) * ky];
 }
+
+// Logical CSS size the editor canvas is drawn at = the stage box itself (no floor above it: a floor
+// larger than the box lets max-width / max-height shrink the canvas on ONE axis and distort the
+// artboard). 0 / missing (not laid out yet) -> 640 x 480.
+export function stageSize(clientW, clientH) {
+  return [Math.max(1, Math.round(clientW || 0) || 640), Math.max(1, Math.round(clientH || 0) || 480)];
+}

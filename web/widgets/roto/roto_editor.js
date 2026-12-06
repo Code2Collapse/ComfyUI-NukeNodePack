@@ -442,8 +442,9 @@ function openRotoEditor(node, st) {
   }
 
   function repaint() {
-    const cssW = Math.max(320, stageWrap.clientWidth || 640);
-    const cssH = Math.max(240, stageWrap.clientHeight || 480);
+    // draw at the stage's own size: a 320x240 floor in a narrow window made max-width squash the
+    // canvas on one axis only (a square artboard shown as a tall strip, L9.04 live round 2)
+    const [cssW, cssH] = G.stageSize(stageWrap.clientWidth, stageWrap.clientHeight);
     const ctx = setupCanvas(editCanvas, cssW, cssH);
     drawn = [cssW, cssH];
     base = G.fitBase(cssW, cssH, work.canvas.w, work.canvas.h);
