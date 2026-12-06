@@ -65,7 +65,7 @@ export function mountCurveViewer(api) {
   // narrow editor, the stage above shrank mid-drag and the dragged point jumped away from the cursor.
   const status = statusLine();
   status.el.dataset.nmCurveStatus = "1";
-  status.el.style.cssText += ";height:14px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;";
+  status.el.style.cssText += ";height:16px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;";
 
   const wrap = document.createElement("div");
   wrap.style.cssText = `position:relative;width:100%;height:${CANVAS_H}px;`;
