@@ -90,8 +90,8 @@ export function mountCurveViewer(api) {
   }
 
   function local(ev) {
-    const r = cv.getBoundingClientRect();
-    return [ev.clientX - r.left, ev.clientY - r.top];
+    const [w, h] = size();   // drawn at >= 120x60 logical px; the rendered rect can differ
+    return M.eventToLocal(cv.getBoundingClientRect(), ev.clientX, ev.clientY, w, h);
   }
 
   function repaint() {
@@ -315,6 +315,7 @@ export function mountCurveViewer(api) {
     repaint();
   };
   const onDbl = (ev) => { ev.preventDefault(); fit(); };
+  const onCtx = (ev) => ev.preventDefault();
   const onKeyDown = (ev) => { if (ev.code === "Space") spaceDown = true; };
   const onKeyUp = (ev) => { if (ev.code === "Space") { spaceDown = false; if (!drag) cv.style.cursor = "default"; } };
 
@@ -325,7 +326,7 @@ export function mountCurveViewer(api) {
   cv.addEventListener("lostpointercapture", onUp);
   cv.addEventListener("wheel", onWheel, { passive: false });
   cv.addEventListener("dblclick", onDbl);
-  cv.addEventListener("contextmenu", (ev) => ev.preventDefault());
+  cv.addEventListener("contextmenu", onCtx);
 
   let ro = null;
   if (typeof ResizeObserver !== "undefined") {
@@ -349,6 +350,7 @@ export function mountCurveViewer(api) {
       cv.removeEventListener("lostpointercapture", onUp);
       cv.removeEventListener("wheel", onWheel);
       cv.removeEventListener("dblclick", onDbl);
+      cv.removeEventListener("contextmenu", onCtx);
       try { ro?.disconnect(); } catch (_e) { /* ignore */ }
     },
   };

@@ -342,6 +342,7 @@ function openRotoEditor(node, st) {
   let view = null;                    // the transform the last repaint drew with
   let base = { s: 1, ox: 0, oy: 0 };  // letterbox fit of the artboard (zoom 1, no pan)
   let spaceDown = false;
+  let drawn = [0, 0];                 // logical CSS size of the last repaint (pointer mapping)
   const undoStack = [];
   const redoStack = [];
   let shell = null;
@@ -444,6 +445,7 @@ function openRotoEditor(node, st) {
     const cssW = Math.max(320, stageWrap.clientWidth || 640);
     const cssH = Math.max(240, stageWrap.clientHeight || 480);
     const ctx = setupCanvas(editCanvas, cssW, cssH);
+    drawn = [cssW, cssH];
     base = G.fitBase(cssW, cssH, work.canvas.w, work.canvas.h);
     view = G.makeFitView(cssW, cssH, work.canvas.w, work.canvas.h, zoom, panX, panY);
     const info = drawSpline(ctx, work, frame, cssW, cssH, sel, tool, view);
@@ -684,8 +686,8 @@ function openRotoEditor(node, st) {
   keyRow.appendChild(curvesBtn);
 
   const local = (ev) => {
-    const r = editCanvas.getBoundingClientRect();
-    return [ev.clientX - r.left, ev.clientY - r.top];
+    // the canvas is drawn at >= 320x240 but max-width / max-height can shrink it on screen
+    return G.eventToLocal(editCanvas.getBoundingClientRect(), ev.clientX, ev.clientY, drawn[0], drawn[1]);
   };
 
   const onDown = (ev) => {
@@ -889,6 +891,7 @@ function openRotoEditor(node, st) {
     },
     onClose: () => {
       st.editorOpen = false;
+      st.closeEditor = null;
       editCanvas.removeEventListener("pointerdown", onDown);
       editCanvas.removeEventListener("pointermove", onMove);
       editCanvas.removeEventListener("pointerup", onUp);
@@ -906,6 +909,8 @@ function openRotoEditor(node, st) {
   });
   // same element as the shell's bubble-phase blocker: both run, nothing reaches the graph
   const keyHost = shell?.el || null;
+  // node removed while the editor is open: close it (listeners, observers, overlay) without saving
+  st.closeEditor = () => shell?.close?.();
   keyHost?.addEventListener("keydown", onKeyDown);
   keyHost?.addEventListener("keyup", onKeyUp);
 
@@ -973,6 +978,7 @@ function createRotoWidget(node) {
   }
 
   chainOnRemoved(node, () => {
+    try { st.closeEditor?.(); } catch (_e) { /* ignore */ }
     try { st.zoomOff?.(); } catch (_e) { /* ignore */ }
     try { st.resizeObs?.disconnect(); } catch (_e) { /* ignore */ }
     delete node[ST];

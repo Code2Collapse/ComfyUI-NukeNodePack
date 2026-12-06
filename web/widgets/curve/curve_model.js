@@ -182,3 +182,12 @@ export function hitKey(v, frames, n, chans, x, y, hitPx = 7) {
 export function clampFrame(t, T) {
   return Math.min(Math.max(0, Math.round(t)), Math.max(0, T - 1));
 }
+
+// Pointer -> canvas-local CSS px. The canvas can render at another size than the
+// logical size it was drawn at (max-width / width:100% shrink, CSS zoom or transform),
+// so scale by rendered rect / logical size, not only subtract the offset (L9.04).
+export function eventToLocal(rect, clientX, clientY, logicalW, logicalH) {
+  const kx = rect.width > 0 && logicalW > 0 ? logicalW / rect.width : 1;
+  const ky = rect.height > 0 && logicalH > 0 ? logicalH / rect.height : 1;
+  return [(clientX - rect.left) * kx, (clientY - rect.top) * ky];
+}

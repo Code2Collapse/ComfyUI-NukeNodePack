@@ -66,7 +66,7 @@ def _parse_keyed(f, n: int):
     k = f.get("keyed") if isinstance(f, dict) else None
     if not isinstance(k, (list, tuple)):
         return [True] * n
-    k = [bool(v) for v in k]
+    k = [v is not False for v in k]   # as the editor (k !== false): only an explicit false un-keys
     return (k + [True] * n)[:n]
 
 
@@ -163,10 +163,21 @@ class RotoSplineEditor:
             data = json.loads(spline_state) if spline_state.strip() else {}
         except json.JSONDecodeError:
             data = {}
+        if not isinstance(data, dict):   # "null", "[]", ... : the editor opens these as an empty state
+            data = {}
         frames = data.get("frames")
-        canvas = data.get("canvas", {})
-        H = int(canvas.get("h", canvas_height))
-        W = int(canvas.get("w", canvas_width))
+        canvas = data.get("canvas")
+        if not isinstance(canvas, dict):
+            canvas = {}
+
+        def _dim(v, fallback):   # null / 0 / junk size (the editor draws those at a default): use the input
+            try:
+                v = int(v)
+            except (TypeError, ValueError):
+                return int(fallback)
+            return v if v > 0 else int(fallback)
+        H = _dim(canvas.get("h"), canvas_height)
+        W = _dim(canvas.get("w"), canvas_width)
         closed = bool(data.get("closed", True))
         if not frames:
             # Default 4-vertex rectangle in the middle
