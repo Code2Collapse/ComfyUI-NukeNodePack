@@ -60,9 +60,12 @@ export function mountCurveViewer(api) {
   M.CHANNELS.forEach(styleChip);
   const fitBtn = button("Fit", { onClick: () => fit() });
   head.appendChild(fitBtn);
+  // L9.04 live round 2: the status has its own one-line row of fixed height. In the head row (flex-wrap)
+  // a longer text ("point 1 · 2 keys · frame 1 / 2" on selecting a point) wrapped to a new row in a
+  // narrow editor, the stage above shrank mid-drag and the dragged point jumped away from the cursor.
   const status = statusLine();
-  status.el.style.marginLeft = "auto";
-  head.appendChild(status.el);
+  status.el.dataset.nmCurveStatus = "1";
+  status.el.style.cssText += ";height:14px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;";
 
   const wrap = document.createElement("div");
   wrap.style.cssText = `position:relative;width:100%;height:${CANVAS_H}px;`;
@@ -70,7 +73,7 @@ export function mountCurveViewer(api) {
   cv.style.cssText = "display:block;width:100%;height:100%;cursor:default;touch-action:none;";
   cv.dataset.nmCurveCanvas = "1";
   wrap.appendChild(cv);
-  root.append(head, wrap);
+  root.append(head, status.el, wrap);
 
   let view = null;          // M.makeView
   let fittedFor = null;     // "<sel>:<T>" the view was fitted for
