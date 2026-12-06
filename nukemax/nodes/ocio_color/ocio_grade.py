@@ -310,6 +310,23 @@ def _cdl_xml(grade, cc_id="nukemax_match"):
             f'  <SatNode>\n    <Saturation>1.000000</Saturation>\n  </SatNode>\n</ColorCorrection>')
 
 
+def _cube_text(grade, mix, clamp_output, size=33, domain_max=1.0,
+                title="NukeMax OCIO Grade Match"):
+    """Bake the full RGB grade (grade + clamp_output + mix, exactly what the `image` output got) into an
+    Iridas/Adobe .cube 3D LUT over 0..domain_max. Red varies fastest, per the .cube spec. Written from the
+    published format description (clean-room, no reference pack code)."""
+    n = int(size)
+    dmax = float(domain_max)
+    ax = torch.linspace(0.0, dmax, n, dtype=torch.float64)
+    b, g, r = torch.meshgrid(ax, ax, ax, indexing="ij")          # r fastest after reshape
+    lattice = torch.stack([r, g, b], dim=-1).reshape(1, n * n, n, 3)
+    baked = _apply_grade_full(lattice, grade, mix, clamp_output).reshape(-1, 3)
+    lines = [f'TITLE "{title}"', f"LUT_3D_SIZE {n}",
+             "DOMAIN_MIN 0.0 0.0 0.0", f"DOMAIN_MAX {dmax:.6f} {dmax:.6f} {dmax:.6f}"]
+    lines += [f"{v[0]:.6f} {v[1]:.6f} {v[2]:.6f}" for v in baked.tolist()]
+    return "\n".join(lines) + "\n"
+
+
 def _compute_match_grade(image_rgb, reference_rgb, match_strength):
     """Shot-to-shot color match, Reinhard-style statistical transfer in CIE Lab:
 
@@ -441,14 +458,17 @@ class NukeMax_OCIOGradeMatch:
     )
     CATEGORY = "NukeMax/Color"
     FUNCTION = "execute"
-    RETURN_TYPES = ("IMAGE", "STRING", "STRING", "STRING")
-    RETURN_NAMES = ("image", "grade_info", "matched", "cdl")
+    RETURN_TYPES = ("IMAGE", "STRING", "STRING", "STRING", "STRING")
+    RETURN_NAMES = ("image", "grade_info", "matched", "cdl", "lut_cube")
     OUTPUT_TOOLTIPS = ("Image color-matched toward the reference.",
                        "JSON grade_info for the computed correction - wire into OCIO Apply Grade to "
                        "stamp the same match elsewhere.",
                        "Human-readable note on the match (Lab mean/std moved, per channel).",
                        "The same correction as an ASC CDL <ColorCorrection> (slope/offset, power 1, sat 1) for "
-                       "OCIO CDL Transform or a grading suite. Ignores mix / clamp_output.")
+                       "OCIO CDL Transform or a grading suite. Ignores mix / clamp_output.",
+                       "The same RGB result (grade + clamp_output + mix) baked into an Iridas/Adobe .cube 3D LUT "
+                       "text over 0..lut_domain_max - save it as a .cube for OCIO FileTransform, Nuke Vectorfield "
+                       "or a grading suite. Alpha is not part of a LUT.")
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -471,10 +491,16 @@ class NukeMax_OCIOGradeMatch:
                                      "image) feed the statistics. Empty mask = every pixel."}),
             "reference_mask": ("MASK", {"tooltip": "Optional: only pixels > 0.5 of the reference feed the statistics. "
                                         "Empty mask = every pixel."}),
+            # L7.11 slice 13: bake the match into a .cube 3D LUT (lut_cube output)
+            "lut_size": ("INT", {"default": 33, "min": 2, "max": 65, "step": 1,
+                         "tooltip": "Lattice points per axis of the lut_cube output (33 = industry default)."}),
+            "lut_domain_max": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 64.0, "step": 0.01,
+                               "tooltip": "Upper end of the lut_cube input domain (DOMAIN_MAX). Raise it for "
+                                          "scene-linear HDR plates; values above it are outside the LUT."}),
         }}
 
     def execute(self, image, reference, match_strength=1.0, mix=1.0, clamp_output=False,
-                source=None, source_mask=None, reference_mask=None):
+                source=None, source_mask=None, reference_mask=None, lut_size=33, lut_domain_max=1.0):
         require_image_bhwc(image)
         require_image_bhwc(reference)
         learn = image if source is None else source
@@ -498,7 +524,8 @@ class NukeMax_OCIOGradeMatch:
             note += (f"; learned on {'source' if source is not None else 'image'}"
                      f"{' (masked)' if source_mask is not None else ''} -> reference"
                      f"{' (masked)' if reference_mask is not None else ''}, applied to image")
-        return (out, _grade_info_to_json(grade), note, _cdl_xml(grade))
+        return (out, _grade_info_to_json(grade), note, _cdl_xml(grade),
+                _cube_text(grade, mix, clamp_output, lut_size, lut_domain_max))
 
 
 @resilient
