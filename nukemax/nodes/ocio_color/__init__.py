@@ -191,7 +191,11 @@ def _cube_from_native(native: dict, path: str) -> _cube.Cube:
     if size <= 0:
         size = int(round(len(arr) ** (1 / 3))) if native.get("type", "3D") == "3D" else len(arr)
     if native.get("type") == "1D" or arr.ndim == 1:
-        table = arr.reshape(size, 1, 1, 3).repeat(size, axis=1).repeat(size, axis=2)
+        # Separable 3D table indexed [blue, green, red], exactly as _cube promotes a .cube 1D LUT. (Before D0.48
+        # slice 9 every channel was read off the BLUE index: a 1D .spi1d/.csp graded R and G by the blue value.)
+        flat = arr.reshape(size, 3)
+        table = np.stack(np.broadcast_arrays(flat[:, 0].reshape(1, 1, size), flat[:, 1].reshape(1, size, 1),
+                                             flat[:, 2].reshape(size, 1, 1)), axis=-1)
         dim = 1
     else:
         table = arr.reshape(size, size, size, 3)
@@ -611,6 +615,24 @@ class ColorMatrix:
 # (GPL-3.0, same licence as this pack). Arithmetic unchanged; checked in tests/test_l9400_batch_c.py.
 LUT_BLEND_MODES = ("Linear", "Luminosity", "Saturation", "Hue")
 
+# D0.48 slice 9: the merged LUT Apply (C2C) (LUTApplyMEC) maths, appended LAST so the default and saved lists keep
+# their order. 3D: trilinear, inputs clamped to the LUT domain. 1D: each channel on its own, inputs clamped to 0..1
+# (DOMAIN_MIN/MAX ignored, as the old node did). above_domain does not apply to it.
+LUT_LEGACY_INTERP = "linear (per channel)"
+LUT_INTERPOLATIONS = tuple(_cube.INTERPOLATIONS) + (LUT_LEGACY_INTERP,)
+
+
+def _legacy_c2c_sample(cube: "_cube.Cube", rgb: torch.Tensor) -> torch.Tensor:
+    """The old LUTApplyMEC result, bit for bit (it runs color_science._apply_lut_3d / _apply_lut_1d unchanged)."""
+    from ..color.color_science import _apply_lut_1d, _apply_lut_3d
+    t = cube.table
+    if cube.dim == 3:
+        lut = {"size": cube.size, "data": t.permute(2, 1, 0, 3), "domain_min": list(cube.domain_min),
+               "domain_max": list(cube.domain_max)}
+        return _apply_lut_3d(rgb, lut)
+    data = torch.stack([t[0, 0, :, 0], t[0, :, 0, 1], t[:, 0, 0, 2]], dim=-1)    # [S, 3] per channel
+    return _apply_lut_1d(rgb, {"size": cube.size, "data": data})
+
 
 def _l709(x: torch.Tensor) -> torch.Tensor:
     return (0.2126 * x[..., 0] + 0.7152 * x[..., 1] + 0.0722 * x[..., 2]).unsqueeze(-1)
@@ -650,11 +672,13 @@ class LUTApply:
     )
     CATEGORY = "NukeMax/Color"
     FUNCTION = "execute"
-    RETURN_TYPES = ("IMAGE", "STRING")
-    RETURN_NAMES = ("image", "info")
+    RETURN_TYPES = ("IMAGE", "STRING", "STRING")
+    RETURN_NAMES = ("image", "info", "info_json")
     OUTPUT_TOOLTIPS = ("Image with the LUT applied.",
                        "LUT title, size, domain, interpolation, and the fraction of samples "
-                       "outside the LUT domain.")
+                       "outside the LUT domain.",
+                       "Compact JSON {dim, size, strength} - the info_json of the merged LUT Apply (C2C) node "
+                       "(strength = mix).")
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -666,10 +690,12 @@ class LUTApply:
             "image": ("IMAGE", {"tooltip": "Input image batch to grade through the LUT (alpha passes through untouched)."}),
             "lut_file": (_lut_choices(_LUT_EXTS), {
                 "tooltip": "A .cube file from ComfyUI/models/luts/ or the input folder."}),
-            "interpolation": (list(_cube.INTERPOLATIONS), {
+            "interpolation": (list(LUT_INTERPOLATIONS), {
                 "default": "tetrahedral",
                 "tooltip": "Tetrahedral matches Nuke/Resolve and is more accurate on the "
-                           "neutral axis. Trilinear is the cheaper classic."}),
+                           "neutral axis. Trilinear is the cheaper classic. linear (per channel) = the old "
+                           "LUT Apply (C2C) maths: a 1D LUT per channel on 0-1 (its DOMAIN ignored), a 3D LUT "
+                           "trilinear clamped to its domain; above_domain does not apply."}),
             "above_domain": (list(_cube.DOMAIN_POLICIES), {
                 "default": "extrapolate",
                 "tooltip": "extrapolate = continue along the LUT's edge gradient (HDR survives). "
@@ -678,7 +704,7 @@ class LUTApply:
             "mix": _MIX_INPUT,
         }, "optional": {
             "native_lut_path": ("STRING", {"default": "",
-                "tooltip": "When set, load .3dl/.csp/.spi* from this path instead of lut_file."}),
+                "tooltip": "When set, load the LUT from this path instead of lut_file: .cube, .3dl, .csp, .spi1d, .spi3d."}),
             # L9.400 batch C (radiance RadianceLUTBlend, GPL-3.0): blend toward a second LUT. "none" = off.
             "lut_file_b": (["none"] + _lut_choices(_LUT_EXTS), {"default": "none",
                 "tooltip": "Optional second .cube LUT to blend toward (LUT Blend). none = single LUT, unchanged."}),
@@ -689,25 +715,48 @@ class LUTApply:
                            "mixed chroma at A's luminance. Hue: mixed chroma direction, A's chroma amount and luma."}),
         }}
 
+    @classmethod
+    def VALIDATE_INPUTS(cls, lut_file="", native_lut_path=""):
+        # A migrated LUT Apply (C2C) carries lut_file "" and its path in native_lut_path. Anything else must be in
+        # the list, as the core list check this replaces required.
+        if lut_file in ("", None) and native_lut_path and str(native_lut_path).strip():
+            return True
+        if lut_file in _lut_choices(_LUT_EXTS):
+            return True
+        return f"LUT Apply: lut_file {lut_file!r} is not in the LUT list - drop it into ComfyUI/models/luts/ and refresh."
+
     def execute(self, image, lut_file, interpolation="tetrahedral",
                 above_domain="extrapolate", mix=1.0, native_lut_path="",
                 lut_file_b="none", blend_factor=0.5, blend_mode="Linear"):
         require_image_bhwc(image)
         if native_lut_path and str(native_lut_path).strip():
-            from ...utils.sumit_lut_native import load_native_lut
-            nd = load_native_lut(str(native_lut_path).strip())
-            cube = _cube_from_native(nd, str(native_lut_path).strip())
             path = str(native_lut_path).strip()
+            if path.lower().endswith(".cube"):         # D0.48 s9: the native reader has no .cube (it raised)
+                cube = _cube.load_cube(path)
+            else:
+                from ...utils.sumit_lut_native import load_native_lut
+                cube = _cube_from_native(load_native_lut(path), path)
         else:
             path = _resolve_lut(lut_file, _LUT_EXTS)   # raises naming every dir searched
             cube = _cube.load_cube(path)
 
         rgb, rest = _split_rgb(image)
-        result, out_frac = _cube.sample(cube, rgb, interpolation, above_domain)
+        legacy = interpolation == LUT_LEGACY_INTERP
+
+        def _sample(c):
+            if not legacy:
+                return _cube.sample(c, rgb, interpolation, above_domain)
+            dmin = torch.tensor(c.domain_min, dtype=torch.float32, device=rgb.device)
+            dmax = torch.tensor(c.domain_max, dtype=torch.float32, device=rgb.device)
+            f = rgb.reshape(-1, 3).float()
+            frac = float(((f < dmin) | (f > dmax)).any(dim=-1).float().mean().item()) if f.numel() else 0.0
+            return _legacy_c2c_sample(c, rgb), frac
+
+        result, out_frac = _sample(cube)
         blend_info = None
         if lut_file_b and lut_file_b != "none":
             path_b = _resolve_lut(lut_file_b, _LUT_EXTS)
-            result_b, out_frac_b = _cube.sample(_cube.load_cube(path_b), rgb, interpolation, above_domain)
+            result_b, out_frac_b = _sample(_cube.load_cube(path_b))
             result = blend_lut_results(result, result_b, float(blend_factor), blend_mode)
             out_frac = max(out_frac, out_frac_b)
             blend_info = {"lut_b": os.path.basename(path_b), "blend_factor": float(blend_factor),
@@ -730,12 +779,13 @@ class LUTApply:
         }
         if blend_info:
             info.update(blend_info)
-        if out_frac > 0.0 and above_domain == "clamp":
+        if out_frac > 0.0 and above_domain == "clamp" and not legacy:
             info["warning"] = (
                 f"{out_frac * 100:.2f}% of pixels fell outside the LUT domain and were "
                 "CLAMPED to the domain edge — highlight detail in those pixels is gone. "
                 "Switch above_domain to 'extrapolate' to keep it.")
-        return (out, json.dumps(info, indent=2))
+        legacy_info = json.dumps({"dim": cube.dim, "size": cube.size, "strength": mix})
+        return (out, json.dumps(info, indent=2), legacy_info)
 
 
 @resilient

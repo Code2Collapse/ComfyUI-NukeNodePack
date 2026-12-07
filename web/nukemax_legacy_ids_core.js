@@ -15,6 +15,8 @@
  *   set      {new widget name: value}      values the old node had no widget for but the successor needs
  *   defaults {new widget name: value}      for successor widgets the old node lacked
  *   values   {new widget name: {old value: new value}}
+ *   fill_required [new input names]          API prompts only (nukemax/legacy_ids.py): a required successor input the
+ *                                           old node had as optional gets its `defaults` value when omitted
  *   outputs  {old output slot: new output slot};  new_outputs [{name, type}] - the successor's outputs, in order
  */
 

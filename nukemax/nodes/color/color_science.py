@@ -1,7 +1,7 @@
 """
 Color science nodes (C2C):
   - ColorSpaceConvertMEC: sRGB ↔ Linear ↔ Rec.709 ↔ ACEScg conversions.
-  - LUTApplyMEC: Apply a .cube LUT (1D or 3D) to an IMAGE.
+  - (LUTApplyMEC merged into NukeMax_LUTApply, D0.48 slice 9; its LUT maths stays here.)
   - ExposureGradeMEC: Exposure (stops), white-balance temp/tint, contrast pivot.
 
 Pure torch on the operating side. ``.cube`` parser is plain-Python.
@@ -282,44 +282,9 @@ def _apply_lut_1d(img: torch.Tensor, lut: dict) -> torch.Tensor:
     return out
 
 
-@resilient
-class LUTApplyMEC:
-    """Apply a .cube LUT (1D or 3D) to an IMAGE."""
-
-
-    @classmethod
-    def IS_CHANGED(cls, **kwargs):
-        return hash_args_and_kwargs(**kwargs)
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "image": ("IMAGE", {"tooltip": "Image batch to grade."}),
-                "lut_path": ("STRING", {"default": "", "tooltip": "Filesystem path to an Adobe .cube LUT (1D or 3D)."}),
-            },
-            "optional": {
-                "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Blend factor between the original (0) and graded (1) image."}),
-            },
-        }
-
-    RETURN_TYPES = ("IMAGE", "STRING")
-    RETURN_NAMES = ("image", "info_json")
-    OUTPUT_TOOLTIPS = ("LUT-graded image (alpha kept).", "JSON metadata describing LUT dim, size, and strength.")
-    FUNCTION = "apply"
-    CATEGORY = "C2C/Color"
-    DESCRIPTION = "Apply a .cube LUT (Adobe format, 1D or 3D) with optional strength blend."
-
-    def apply(self, image: torch.Tensor, lut_path: str, strength: float = 1.0):
-        require_image_bhwc(image)
-        lut = parse_cube_lut(lut_path)
-        rgb = image[..., :3]
-        graded = _apply_lut_3d(rgb, lut) if lut["dim"] == 3 else _apply_lut_1d(rgb, lut)
-        out = rgb * (1.0 - strength) + graded * strength          # the LUT bounds its own domain; no extra clamp
-        if image.shape[-1] > 3:                                   # alpha passes through
-            out = torch.cat([out, image[..., 3:]], dim=-1)
-        info = {"dim": lut["dim"], "size": lut["size"], "strength": strength}
-        return (out.contiguous(), json.dumps(info))
+# LUTApplyMEC was merged into NukeMax_LUTApply (D0.48 slice 9): saved workflows and API prompts migrate through
+# web/nukemax_legacy_ids.json, and LUTApply's "linear (per channel)" interpolation runs _apply_lut_3d/_apply_lut_1d
+# above unchanged, so the old result is reproduced bit for bit.
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -420,11 +385,9 @@ class ExposureGradeMEC:
 
 NODE_CLASS_MAPPINGS = {
     "ColorSpaceConvertMEC": ColorSpaceConvertMEC,
-    "LUTApplyMEC": LUTApplyMEC,
     "ExposureGradeMEC": ExposureGradeMEC,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "ColorSpaceConvertMEC": "Color Space Convert (C2C)",
-    "LUTApplyMEC": "LUT Apply (.cube) (C2C)",
     "ExposureGradeMEC": "Exposure Grade (C2C)",
 }

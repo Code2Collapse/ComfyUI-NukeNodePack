@@ -60,6 +60,9 @@ def migrate_api_prompt(prompt: Any, registered: Any = None, rows: Any = None) ->
                 inputs[name] = table[str(v)]
         for name, v in row.get("set", {}).items():
             inputs[name] = v
+        for name in row.get("fill_required", []):               # a REQUIRED successor input the old node had
+            if name not in inputs:                               # as optional: an omitted one gets the row default
+                inputs[name] = row["defaults"][name]
         node["class_type"] = row["new_node_id"]
         node["inputs"] = inputs
         n += 1

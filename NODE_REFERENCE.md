@@ -20,7 +20,7 @@ Regenerate after changing any node's inputs, outputs or source header.
 - **🐺 C2C/🎬 NukeMax/Color** (37)
   - [Color Space Convert (C2C)](#colorspaceconvertmec)
   - [Exposure Grade (C2C)](#exposuregrademec)
-  - [LUT Apply (.cube) (C2C)](#lutapplymec)
+  - [LUT Apply (.cube) (C2C) (merged)](#lutapplymec-merged)
   - [Add (NukeMax)](#nukemax_add)
   - [Camera Gamut Convert](#nukemax_cameragamutconvert)
   - [Camera Log Convert](#nukemax_cameralogconvert)
@@ -558,37 +558,12 @@ Exposure (stops), WB (temp/tint), and contrast around a pivot.
 
 ---
 
-### LUTApplyMEC
+### LUTApplyMEC (merged)
 
-**Shown in the menu as:** LUT Apply (.cube) (C2C)
-
-Apply a .cube LUT (Adobe format, 1D or 3D) with optional strength blend.
-
-**Source:** `ComfyUI-NukeMaxNodes/nukemax/nodes/color/color_science.py`  
-**Provenance:** none named (no PORTED FROM header, no CREDITS / NOTICE section names this file)
-
-**Required inputs**
-
-| Parameter | Type | Constraints | What it does |
-|---|---|---|---|
-| `image` | `IMAGE` |  | Image batch to grade. |
-| `lut_path` | `STRING` | default `""` | Filesystem path to an Adobe .cube LUT (1D or 3D). |
-
-**Optional inputs**
-
-| Parameter | Type | Constraints | What it does |
-|---|---|---|---|
-| `strength` | `FLOAT` | default `1.0`, range 0.0…1.0, step 0.01 | Blend factor between the original (0) and graded (1) image. |
-
-**Outputs**
-
-| # | Name | Type | What it is |
-|---|---|---|---|
-| 0 | `image` | `IMAGE` | LUT-graded image (alpha kept). |
-| 1 | `info_json` | `STRING` | JSON metadata describing LUT dim, size, and strength. |
-
-
----
+Merged into **NukeMax_LUTApply** (owner decision D0.48, slice 9). Saved workflows and API prompts that still name
+`LUTApplyMEC` migrate on load: `lut_path` becomes `native_lut_path`, `strength` becomes `mix` (1.0 when omitted),
+`interpolation` is set to `linear (per channel)` (the old maths, bit for bit) and `above_domain` to `clamp`; outputs
+`image` -> slot 0, `info_json` -> slot 2 (same JSON).
 
 ### NukeMax_Add
 
@@ -1158,7 +1133,7 @@ Apply an Iridas/Adobe .cube LUT (1D or 3D) with tetrahedral or trilinear interpo
 |---|---|---|---|
 | `image` | `IMAGE` |  | — |
 | `lut_file` | choice: `(no LUT files found — see tooltip)` |  | A .cube file from ComfyUI/models/luts/ or the input folder. |
-| `interpolation` | choice: `tetrahedral`, `trilinear` | default `"tetrahedral"` | Tetrahedral matches Nuke/Resolve and is more accurate on the neutral axis. Trilinear is the cheaper classic. |
+| `interpolation` | choice: `tetrahedral`, `trilinear`, `linear (per channel)` | default `"tetrahedral"` | Tetrahedral matches Nuke/Resolve and is more accurate on the neutral axis. Trilinear is the cheaper classic. linear (per channel) = the old LUT Apply (C2C) maths: a 1D LUT per channel on 0-1 (its DOMAIN ignored), a 3D LUT trilinear clamped to its domain; above_domain does not apply. |
 | `above_domain` | choice: `extrapolate`, `clamp`, `passthrough` | default `"extrapolate"` | extrapolate = continue along the LUT's edge gradient (HDR survives). clamp = Nuke Vectorfield behaviour, crushes highlights. passthrough = out-of-domain pixels keep their input value. |
 | `mix` | `FLOAT` | default `1.0`, range 0.0…1.0, step 0.01 | Blend with the original: 1.0 = full effect, 0.0 = bypass. |
 
@@ -1166,7 +1141,7 @@ Apply an Iridas/Adobe .cube LUT (1D or 3D) with tetrahedral or trilinear interpo
 
 | Parameter | Type | Constraints | What it does |
 |---|---|---|---|
-| `native_lut_path` | `STRING` | default `""` | When set, load .3dl/.csp/.spi* from this path instead of lut_file. |
+| `native_lut_path` | `STRING` | default `""` | When set, load the LUT from this path instead of lut_file: .cube, .3dl, .csp, .spi1d, .spi3d. |
 
 **Outputs**
 
@@ -1174,6 +1149,7 @@ Apply an Iridas/Adobe .cube LUT (1D or 3D) with tetrahedral or trilinear interpo
 |---|---|---|---|
 | 0 | `image` | `IMAGE` | Image with the LUT applied. |
 | 1 | `info` | `STRING` | LUT title, size, domain, interpolation, and the fraction of samples outside the LUT domain. |
+| 2 | `info_json` | `STRING` | Compact JSON {dim, size, strength} - the info_json of the merged LUT Apply (C2C) node (strength = mix). |
 
 
 ---

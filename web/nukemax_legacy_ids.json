@@ -23,5 +23,25 @@
    {"name": "channels_csv", "type": "STRING"},
    {"name": "metadata_json", "type": "STRING"}
   ]
+ },
+ {
+  "old_node_id": "LUTApplyMEC",
+  "new_node_id": "NukeMax_LUTApply",
+  "note": "D0.48 slice 9: LUT Apply (.cube) (C2C) is now NukeMax LUT Apply (.cube) with interpolation 'linear (per channel)' (the old maths, bit for bit) and the same file in native_lut_path; strength is mix. Its info_json output is the new info_json (last).",
+  "old_widget_layouts": [
+   ["lut_path", "strength"],
+   ["lut_path"]
+  ],
+  "new_widgets": ["lut_file", "interpolation", "above_domain", "mix", "native_lut_path", "lut_file_b", "blend_factor", "blend_mode"],
+  "rename": {"lut_path": "native_lut_path", "strength": "mix"},
+  "set": {"lut_file": "", "interpolation": "linear (per channel)", "above_domain": "clamp"},
+  "defaults": {"mix": 1.0, "lut_file_b": "none", "blend_factor": 0.5, "blend_mode": "Linear"},
+  "fill_required": ["mix"],
+  "outputs": {"0": 0, "1": 2},
+  "new_outputs": [
+   {"name": "image", "type": "IMAGE"},
+   {"name": "info", "type": "STRING"},
+   {"name": "info_json", "type": "STRING"}
+  ]
  }
 ]

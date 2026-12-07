@@ -153,9 +153,10 @@ chosen layer (depth, N, diffuse, ...) for the whole selection:
 - **Outputs:** IMAGE (with metadata attached), routed IMAGE batches per range, shot metadata bundle.
 - **Use case:** keep shot codes, frame numbers, and scene/take info traveling with the tensors — pair with `ComfyUI-FolderIncrementer` for fully-versioned saves.
 
-### Color (`color/`) — 3 nodes
+### Color (`color/`) — 2 nodes
 
-`ColorSpaceConvertMEC`, `LUTApplyMEC`, `ExposureGradeMEC`.
+`ColorSpaceConvertMEC`, `ExposureGradeMEC`. (`LUTApplyMEC` merged into NukeMax LUT Apply (.cube), D0.48; saved
+workflows migrate on load with interpolation `linear (per channel)`, which gives the old result bit for bit.)
 
 - **Inputs:** IMAGE, source/target color space, `.cube` LUT path, exposure / lift / gamma / gain.
 - **Outputs:** color-managed IMAGE.
@@ -165,7 +166,7 @@ chosen layer (depth, N, diffuse, ...) for the whole selection:
 
 | Model family | Key bridges from this pack |
 |---|---|
-| **Flux** | `RotoToDiffusionGuidance` → ControlNet/inpaint conditioning. `FFTLatentMatch` for tile-seamless upscale. `GrainMatchMEC` for live-action composites. `ColorSpaceConvertMEC` + `LUTApplyMEC` to keep the look consistent. |
+| **Flux** | `RotoToDiffusionGuidance` → ControlNet/inpaint conditioning. `FFTLatentMatch` for tile-seamless upscale. `GrainMatchMEC` for live-action composites. `ColorSpaceConvertMEC` + `NukeMax_LUTApply` to keep the look consistent. |
 | **Qwen-Image** | Same pattern as Flux. Use `NormalToCurvatureMEC` outputs as ControlNet hints if a Qwen-compatible curvature ControlNet is loaded. |
 | **Wan 2.x** | `FlowEstimate` + `FlowForwardWarp` give per-frame flow conditioning that can be wired into Wan-Animate or AnimateDiff temporal nodes. `AudioToCurve` + `AudioCFGModulate` for music-reactive video. `LoadEXRMEC` for video frame ingest from a renderer. `PlateStabilizerMEC` to denoise camera jitter before sampling. |
 | **Z-Image** | Use the FFT and edge tools for refinement passes; same Flux-style ControlNet/inpaint bridges apply where Z-Image exposes them. |
