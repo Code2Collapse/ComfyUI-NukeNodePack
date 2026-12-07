@@ -8,6 +8,7 @@ import { app } from "../../scripts/app.js";
 // where a node has no colour of its own). Same file ships in every pack.
 import "./_c2c_brand.js";
 import "./nukemax_settings.js";             // L3.02: NukeMax upload limits under C2C settings
+import "./nukemax_legacy_ids.js";           // D0.48: merged-away node ids migrate on load
 
 // Per-ecosystem widget modules. Each one self-registers via
 // app.registerExtension when imported.

@@ -89,6 +89,17 @@ try:
 except Exception as _nm_exc:  # noqa: BLE001
     log.warning("[NukeMax] input type checks not installed: %s", _nm_exc)
 
+# D0.48: API prompts that still name a merged-away node id run on its successor (web/nukemax_legacy_ids.js does the
+# same to saved workflows on load). Guarded: the migration must never cost the pack its nodes.
+try:
+    from server import PromptServer as _nm_PromptServer
+
+    from .nukemax.legacy_ids import register_on_prompt as _nm_register_on_prompt
+
+    _nm_register_on_prompt(getattr(_nm_PromptServer, "instance", None))
+except Exception as _nm_exc:  # noqa: BLE001
+    log.info("[NukeMax] legacy node id migration not registered: %s", _nm_exc)
+
 # Tell ComfyUI where to find our JS.
 WEB_DIRECTORY = "./web"
 
