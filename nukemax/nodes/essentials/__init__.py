@@ -806,12 +806,21 @@ class Transform:
             "shutter_offset": (("end", "centred", "start"), {"default": "end",
                                "tooltip": "Where the shutter sits against the set transform: ending on it, centred "
                                           "on it, or starting on it (overshoots)."}),
+            # L7.11 slice 16, appended: animated values (Nuke per-knob keyframes) over the batch
+            "keyframes": ("STRING", {"default": "", "multiline": True,
+                          "tooltip": 'Animated values per batch frame (empty = static, unchanged). JSON per knob: '
+                                     '{"translate_x": {"0": 0, "24": 200}, "rotate": {"0": 0, "24": 90}}. '
+                                     'Knobs: translate_x/y, rotate, scale, center_x/y, skew_x/y, scale_x/y. '
+                                     'Frames are batch indices; values between keys are interpolated, held '
+                                     'outside. Optional "interpolation": "linear" | "smooth" | "constant". '
+                                     'Knobs without keys use the widget value. With keys, motion_blur blurs '
+                                     'along the real per-frame move (previous frame -> this frame).'}),
         }}
 
     def execute(self, image, translate_x, translate_y, rotate, scale, filter, wrap,
                 center_x=-1.0, center_y=-1.0, skew_x=0.0, skew_y=0.0,
                 scale_x=1.0, scale_y=1.0, invert=False,
-                resample="use filter", motion_blur=0, shutter=0.5, shutter_offset="end"):
+                resample="use filter", motion_blur=0, shutter=0.5, shutter_offset="end", keyframes=""):
         require_image_bhwc(image)
         B, H, W, C = image.shape
         x = image.permute(0, 3, 1, 2)
@@ -821,6 +830,10 @@ class Transform:
         params = (float(translate_x), float(translate_y), float(rotate), float(scale), float(center_x),
                   float(center_y), float(skew_x), float(skew_y), float(scale_x), float(scale_y))
         n = int(motion_blur)
+        curves, interp = _parse_transform_keyframes(keyframes)
+        if curves:
+            return (_transform_animated(x, params, curves, interp, mode, pad, kern, invert, n, shutter,
+                                        shutter_offset).permute(0, 2, 3, 1).contiguous(),)
         if n <= 0:
             px_map = _transform_px_map(W, H, *params, invert=invert)
             out = _transform_sample(x, px_map, mode, pad, kern)
@@ -840,6 +853,84 @@ class Transform:
             o = _transform_sample(x, _transform_px_map(W, H, *p, invert=invert), mode, pad, kern)
             acc = o if acc is None else acc + o
         return ((acc / len(us)).permute(0, 2, 3, 1).contiguous(),)
+
+
+# ── L7.11 slice 16: Transform keyframes (clean-room; Nuke-style per-knob animation curves) ──
+_TRANSFORM_KNOBS = ("translate_x", "translate_y", "rotate", "scale", "center_x", "center_y",
+                    "skew_x", "skew_y", "scale_x", "scale_y")
+
+
+def _parse_transform_keyframes(text):
+    """Parse the keyframes JSON -> ({knob_index: [(frame, value), ...] sorted}, interpolation). Empty -> ({}, ..).
+    Unknown knobs / bad values raise a ValueError naming them (no silent ignore)."""
+    import json
+    t = (text or "").strip()
+    if not t:
+        return {}, "linear"
+    try:
+        data = json.loads(t)
+    except Exception as e:
+        raise ValueError(f"Transform keyframes is not valid JSON ({e}). Example: "
+                         '{"translate_x": {"0": 0, "24": 200}}') from e
+    if not isinstance(data, dict):
+        raise ValueError("Transform keyframes must be a JSON object of knob -> {frame: value}.")
+    interp = str(data.pop("interpolation", "linear"))
+    if interp not in ("linear", "smooth", "constant"):
+        raise ValueError(f"Transform keyframes interpolation '{interp}' is not linear, smooth or constant.")
+    curves = {}
+    for k, v in data.items():
+        if k not in _TRANSFORM_KNOBS:
+            raise ValueError(f"Transform keyframes: unknown knob '{k}'. Use one of {', '.join(_TRANSFORM_KNOBS)}.")
+        if not isinstance(v, dict) or not v:
+            raise ValueError(f"Transform keyframes: '{k}' needs an object of frame -> value, e.g. {{\"0\": 1.0}}.")
+        try:
+            keys = sorted((float(f), float(val)) for f, val in v.items())
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"Transform keyframes: '{k}' has a non-numeric frame or value ({e}).") from e
+        curves[_TRANSFORM_KNOBS.index(k)] = keys
+    return curves, interp
+
+
+def _eval_curve(keys, t, interp):
+    """Value of a key list at (fractional) frame t; held before the first and after the last key."""
+    if t <= keys[0][0]:
+        return keys[0][1]
+    if t >= keys[-1][0]:
+        return keys[-1][1]
+    for (f0, v0), (f1, v1) in zip(keys, keys[1:]):
+        if f0 <= t <= f1:
+            if interp == "constant" or f1 == f0:
+                return v0 if t < f1 else v1
+            u = (t - f0) / (f1 - f0)
+            if interp == "smooth":
+                u = u * u * (3.0 - 2.0 * u)
+            return v0 + (v1 - v0) * u
+    return keys[-1][1]
+
+
+def _transform_animated(x, params, curves, interp, mode, pad, kern, invert, n, shutter, shutter_offset):
+    """Per-frame transform from keyframe curves. Motion blur samples the curves over the shutter interval ending
+    at (end) / centred on (centred) / starting at (start) the frame, in frame units (shutter 0.5 = half a frame)."""
+    B, C, H, W = x.shape
+
+    def at(t):
+        return tuple(_eval_curve(curves[i], t, interp) if i in curves else params[i] for i in range(len(params)))
+
+    sh = max(0.0, float(shutter))
+    lo = {"end": -sh, "centred": -sh * 0.5, "start": 0.0}.get(str(shutter_offset), -sh)
+    outs = []
+    for b in range(B):
+        xb = x[b:b + 1]
+        if n <= 0 or sh <= 0:
+            outs.append(_transform_sample(xb, _transform_px_map(W, H, *at(float(b)), invert=invert), mode, pad, kern))
+            continue
+        acc = None
+        for i in range(n):
+            t = b + lo + sh * (i + 0.5) / n
+            o = _transform_sample(xb, _transform_px_map(W, H, *at(t), invert=invert), mode, pad, kern)
+            acc = o if acc is None else acc + o
+        outs.append(acc / n)
+    return torch.cat(outs, 0)
 
 
 def _transform_px_map(W, H, translate_x, translate_y, rotate, scale, center_x, center_y, skew_x, skew_y,
