@@ -37,9 +37,13 @@ class NukeMax_Viewer:
     CATEGORY = "NukeMax/Viewer"
     OUTPUT_NODE = True
     FUNCTION = "execute"
-    RETURN_TYPES = ("IMAGE",)
-    RETURN_NAMES = ("image",)
-    OUTPUT_TOOLTIPS = ("Image with the viewer channel, gain, gamma, and mask overlay applied; pass to downstream nodes or inspect directly.",)
+    RETURN_TYPES = ("IMAGE", "STRING")
+    RETURN_NAMES = ("image", "readout")
+    OUTPUT_TOOLTIPS = (
+        "Image with the viewer channel, gain, gamma, and mask overlay applied; pass to downstream nodes or inspect directly.",
+        "Scene-linear float readout of the INPUT (before gain/gamma/channel): the probe pixel or probe box when "
+        "probe_x/probe_y are set, otherwise whole-frame min/mean/max per channel. Unclipped, unlike the 8-bit preview.",
+    )
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -67,6 +71,11 @@ class NukeMax_Viewer:
             },
             "optional": {
                 "mask": ("MASK", {"tooltip": "Optional mask overlaid in red when show_overlay is enabled."}),
+                # L7.11 appended: scene-linear pixel readout (the on-node probe reads the clipped 8-bit preview)
+                "probe_x": ("INT", {"default": -1, "min": -1, "max": 16384, "tooltip": "Probe column in pixels (0 = left). -1 = off: the readout reports whole-frame stats."}),
+                "probe_y": ("INT", {"default": -1, "min": -1, "max": 16384, "tooltip": "Probe row in pixels (0 = top). -1 = off."}),
+                "probe_radius": ("INT", {"default": 0, "min": 0, "max": 512, "tooltip": "0 reads one pixel; N reads the (2N+1) square around it (clipped to the frame) and reports min/mean/max."}),
+                "probe_frame": ("INT", {"default": 0, "min": 0, "max": 100000, "tooltip": "Frame of the batch the readout reads (clamped to the last frame)."}),
             },
         }
 
@@ -79,8 +88,13 @@ class NukeMax_Viewer:
         show_overlay,
         overlay_text,
         mask=None,
+        probe_x=-1,
+        probe_y=-1,
+        probe_radius=0,
+        probe_frame=0,
     ):
         require_image_bhwc(image)
+        readout = _readout(image, probe_x, probe_y, probe_radius, probe_frame)
         img = image
 
         safe_gamma = max(float(gamma), 0.1)
@@ -163,12 +177,43 @@ class NukeMax_Viewer:
         ui_text = channel_line
         if overlay_text.strip():
             ui_text = f"{channel_line}\n{overlay_text.strip()}"
+        if int(probe_x) >= 0 and int(probe_y) >= 0:
+            ui_text = f"{ui_text}\n{readout}"
 
         result = result.contiguous()
         return {
             "ui": {"text": [ui_text], "images": _write_previews(result)},
-            "result": (result,),
+            "result": (result, readout),
         }
+
+
+def _readout(image: torch.Tensor, px, py, radius, frame) -> str:
+    """Scene-linear float readout of the input frame (no gain/gamma/clip)."""
+    b, h, w, c = image.shape
+    if b == 0 or h == 0 or w == 0:
+        return "empty image"
+    fi = min(max(int(frame), 0), b - 1)
+    names = list("RGBA"[:c]) if c <= 4 else [f"c{i}" for i in range(c)]
+    img = image[fi].detach().float()
+    px, py, r = int(px), int(py), max(int(radius), 0)
+    if px >= 0 and py >= 0:
+        if px >= w or py >= h:
+            return f"frame {fi}: probe {px},{py} is outside the {w}x{h} frame"
+        if r == 0:
+            v = img[py, px].cpu().tolist()
+            vals = "  ".join(f"{n}={x:.6g}" for n, x in zip(names, v))
+            return f"frame {fi} pixel {px},{py}: {vals}"
+        x0, x1 = max(px - r, 0), min(px + r + 1, w)
+        y0, y1 = max(py - r, 0), min(py + r + 1, h)
+        region = img[y0:y1, x0:x1]
+        where = f"frame {fi} box x{x0}-{x1 - 1} y{y0}-{y1 - 1} ({(x1 - x0) * (y1 - y0)} px)"
+    else:
+        region = img
+        where = f"frame {fi} full {w}x{h}"
+    flat = region.reshape(-1, c)
+    mn, mean, mx = flat.min(0).values.tolist(), flat.mean(0).tolist(), flat.max(0).values.tolist()
+    rows = "\n".join(f"  {n}: min {a:.6g}  mean {m:.6g}  max {z:.6g}" for n, a, m, z in zip(names, mn, mean, mx))
+    return f"{where}\n{rows}"
 
 
 def _write_previews(result: torch.Tensor) -> list:
