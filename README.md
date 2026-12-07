@@ -363,6 +363,7 @@ The new inputs on existing nodes leave saved workflows' output unchanged at thei
 ## Light wrap, time offset, retime and grading upgrades (2026-12-02)
 
 - **Light Wrap** (from radiance, GPL-3.0): wraps background light onto the foreground edge; outputs the composite, the wrapped foreground, the wrap alone and alpha.
+  New 2026-12-07: optional `edge_extend` (pixels, default 0 = off) decontaminates soft alpha edges by spreading core colour outward, removing green/blue backing fringe; alpha is unchanged.
 - **Time Offset**: shift a clip by N frames with hold / loop / black ends, optionally reversed.
 - **Retime**: change speed over a frame range with nearest, blend or motion (optical-flow) frames; no model download.
 - **Grade** gained per-channel `*_rgba` values ("r g b a", "r,g,b,a" or one number); empty keeps the old behaviour.
