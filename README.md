@@ -105,7 +105,8 @@ Organised by source file under `nukemax/nodes/`. Counts are exact; class names l
 
 ### EXR I/O (`io/`) — 3 nodes
 
-`LoadEXRMEC`, `SaveEXRMEC`, `EXRMetadataReaderMEC`.
+`LoadEXRMEC`, `SaveEXRMEC`. (`EXRMetadataReaderMEC` merged into NukeMax EXR Metadata Reader Pro, D0.48; saved
+workflows migrate on load.)
 
 - **Custom type:** `MEC_EXR_METADATA`.
 - **Inputs:** filepath, channel selection, optional metadata to embed on save.

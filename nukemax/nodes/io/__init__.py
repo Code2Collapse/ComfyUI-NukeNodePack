@@ -5,6 +5,8 @@
 # compression / metadata_json / aov_alpha. The 229-line copy that lived here was
 # the shadowed duplicate and is deleted; NukeMax keeps its own Nuke-parity
 # EXRSequenceLoad / EXRSequenceSave / EXRChannelRouter, which do not import it.
+# D0.48 slice 8: EXRMetadataReaderMEC merged into NukeMax_EXRMetadataReaderPro (exr_inspect_pro); its module stays as
+# the header parser behind the Pro node's channels_csv / metadata_json and registers nothing.
 from .exr_metadata_reader import (
     NODE_CLASS_MAPPINGS as _EXRMETA_C,
     NODE_DISPLAY_NAME_MAPPINGS as _EXRMETA_D,

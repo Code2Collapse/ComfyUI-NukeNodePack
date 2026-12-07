@@ -1,1 +1,27 @@
-[]
+[
+ {
+  "old_node_id": "EXRMetadataReaderMEC",
+  "new_node_id": "NukeMax_EXRMetadataReaderPro",
+  "note": "D0.48 slice 8: EXR Metadata Reader is now NukeMax EXR Metadata Reader Pro (mode 'server path', same file). Its outputs moved: metadata_json -> metadata_json (last), channels_csv -> channels_csv; width / height unchanged. On a server reachable from other machines, the path must sit inside the C2C media roots.",
+  "old_widget_layouts": [
+   ["file_path", "force_pure_python", "include_oiio_attrs"],
+   ["file_path", "force_pure_python"]
+  ],
+  "new_widgets": ["file", "mode", "server_path", "include_oiio_attrs", "force_pure_python"],
+  "rename": {"file_path": "server_path"},
+  "set": {"file": "", "mode": "server path"},
+  "defaults": {"include_oiio_attrs": false, "force_pure_python": false},
+  "outputs": {"0": 8, "1": 1, "2": 2, "3": 7},
+  "new_outputs": [
+   {"name": "metadata", "type": "STRING"},
+   {"name": "width", "type": "INT"},
+   {"name": "height", "type": "INT"},
+   {"name": "part_count", "type": "INT"},
+   {"name": "channels", "type": "STRING"},
+   {"name": "compression", "type": "STRING"},
+   {"name": "timecode", "type": "STRING"},
+   {"name": "channels_csv", "type": "STRING"},
+   {"name": "metadata_json", "type": "STRING"}
+  ]
+ }
+]

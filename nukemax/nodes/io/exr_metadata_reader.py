@@ -1,5 +1,6 @@
 """
-EXRMetadataReaderMEC – Read EXR header metadata without decoding pixels.
+EXR header metadata without decoding pixels (the former EXRMetadataReaderMEC, merged into
+NukeMax_EXRMetadataReaderPro by owner decision D0.48 slice 8; legacy_header() is its result).
 
 Strategy:
   1. If the ``OpenEXR`` Python package is installed, use it (full
@@ -21,8 +22,6 @@ import logging
 import os
 import struct
 from typing import Any
-from ...utils.resilience import resilient
-from ..._is_changed_util import hash_args_and_kwargs
 
 logger = logging.getLogger("MEC.EXRMetadataReader")
 
@@ -149,115 +148,74 @@ def _read_with_openexr(path: str) -> dict:
 
 
 # ──────────────────────────────────────────────────────────────────
-#  Node
+#  The old node's result (D0.48 slice 8: the node itself is gone)
 # ──────────────────────────────────────────────────────────────────
+# EXRMetadataReaderMEC merged into NukeMax_EXRMetadataReaderPro (owner D0.48): its outputs come from legacy_header() as
+# the Pro node's channels_csv / metadata_json outputs, and saved workflows / API prompts migrate
+# (web/nukemax_legacy_ids.json). Its inputs, kept on the Pro node: force_pure_python (skip OpenEXR), include_oiio_attrs
+# (merge OIIO ImageSpec attributes).
 
-@resilient
-class EXRMetadataReaderMEC:
-    """Read OpenEXR header metadata without decoding pixels."""
+def legacy_header(file_path: str, force_pure_python: bool = False, include_oiio_attrs: bool = False):
+    """The old node's whole result: (metadata_json, width, height, channels_csv), byte for byte."""
+    if not file_path or not os.path.isfile(file_path):
+        raise FileNotFoundError(f"EXR not found: {file_path!r}")
 
-
-    @classmethod
-    def IS_CHANGED(cls, **kwargs):
-        return hash_args_and_kwargs(**kwargs)
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "file_path": ("STRING", {
-                    "default": "",
-                    "tooltip": "Absolute path to a .exr file.",
-                }),
-            },
-            "optional": {
-                "force_pure_python": ("BOOLEAN", {
-                    "default": False,
-                    "tooltip": "Skip OpenEXR even if installed; useful for benchmarking.",
-                }),
-                "include_oiio_attrs": ("BOOLEAN", {
-                    "default": False,
-                    "tooltip": "When off (default), legacy header only. When on, merge OIIO ImageSpec attributes.",
-                }),
-            },
-        }
-
-    RETURN_TYPES = ("STRING", "INT", "INT", "STRING")
-    RETURN_NAMES = ("metadata_json", "width", "height", "channels_csv")
-    OUTPUT_TOOLTIPS = (
-        "Pretty-printed JSON of the EXR header attributes plus library/file info.",
-        "Image width derived from dataWindow.",
-        "Image height derived from dataWindow.",
-        "Comma-separated list of channel names found in the header.",
-    )
-    FUNCTION = "read"
-    CATEGORY = "C2C/IO"
-    DESCRIPTION = (
-        "Read OpenEXR header (compression, channels, custom attributes) without "
-        "decoding pixels. Uses OpenEXR if installed, otherwise pure-Python parser."
-    )
-
-    def read(self, file_path: str, force_pure_python: bool = False,
-             include_oiio_attrs: bool = False):
-        if not file_path or not os.path.isfile(file_path):
-            raise FileNotFoundError(f"EXR not found: {file_path!r}")
-
-        meta: dict[str, Any]
-        used = "pure_python"
-        if not force_pure_python:
-            try:
-                meta = _read_with_openexr(file_path)
-                used = "OpenEXR"
-            except ImportError:
-                meta = _parse_exr_header_pure(file_path)
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("[MEC] OpenEXR read failed (%s); using pure parser.", exc)
-                meta = _parse_exr_header_pure(file_path)
-        else:
+    meta: dict[str, Any]
+    used = "pure_python"
+    if not force_pure_python:
+        try:
+            meta = _read_with_openexr(file_path)
+            used = "OpenEXR"
+        except ImportError:
             meta = _parse_exr_header_pure(file_path)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[MEC] OpenEXR read failed (%s); using pure parser.", exc)
+            meta = _parse_exr_header_pure(file_path)
+    else:
+        meta = _parse_exr_header_pure(file_path)
 
-        meta["library"] = used
-        meta["file"] = os.path.basename(file_path)
-        meta["bytes"] = os.path.getsize(file_path)
+    meta["library"] = used
+    meta["file"] = os.path.basename(file_path)
+    meta["bytes"] = os.path.getsize(file_path)
 
-        if include_oiio_attrs:
-            try:
-                from ...utils.sumit_io import read_image_oiio_spec
-                oiio_meta = read_image_oiio_spec(file_path)
-                if oiio_meta:
-                    meta["oiio"] = oiio_meta
-            except ImportError as exc:
-                meta["oiio_error"] = str(exc)
+    if include_oiio_attrs:
+        try:
+            from ...utils.sumit_io import read_image_oiio_spec
+            oiio_meta = read_image_oiio_spec(file_path)
+            if oiio_meta:
+                meta["oiio"] = oiio_meta
+        except ImportError as exc:
+            meta["oiio_error"] = str(exc)
 
-        # Extract convenience scalars (width/height from dataWindow box2i)
-        width = 0
-        height = 0
-        channels: list[str] = []
-        attrs = meta.get("attributes", {})
-        dw = attrs.get("dataWindow")
-        if isinstance(dw, dict) and isinstance(dw.get("value"), list) and len(dw["value"]) == 4:
-            xmin, ymin, xmax, ymax = dw["value"]
-            width = max(0, xmax - xmin + 1)
-            height = max(0, ymax - ymin + 1)
-        elif used == "OpenEXR":
-            try:
-                box = attrs["dataWindow"]
-                width = box.max.x - box.min.x + 1  # type: ignore[union-attr]
-                height = box.max.y - box.min.y + 1  # type: ignore[union-attr]
-            except Exception:
-                pass
+    # Extract convenience scalars (width/height from dataWindow box2i)
+    width = 0
+    height = 0
+    channels: list[str] = []
+    attrs = meta.get("attributes", {})
+    dw = attrs.get("dataWindow")
+    if isinstance(dw, dict) and isinstance(dw.get("value"), list) and len(dw["value"]) == 4:
+        xmin, ymin, xmax, ymax = dw["value"]
+        width = max(0, xmax - xmin + 1)
+        height = max(0, ymax - ymin + 1)
+    elif used == "OpenEXR":
+        try:
+            box = attrs["dataWindow"]
+            width = box.max.x - box.min.x + 1  # type: ignore[union-attr]
+            height = box.max.y - box.min.y + 1  # type: ignore[union-attr]
+        except Exception:
+            pass
 
-        chlist = attrs.get("channels")
-        if isinstance(chlist, dict) and isinstance(chlist.get("value"), list):
-            channels = [c.get("name", "?") for c in chlist["value"]]
-        elif used == "OpenEXR" and chlist is not None:
-            try:
-                channels = list(chlist.keys())  # type: ignore[union-attr]
-            except Exception:
-                pass
+    chlist = attrs.get("channels")
+    if isinstance(chlist, dict) and isinstance(chlist.get("value"), list):
+        channels = [c.get("name", "?") for c in chlist["value"]]
+    elif used == "OpenEXR" and chlist is not None:
+        try:
+            channels = list(chlist.keys())  # type: ignore[union-attr]
+        except Exception:
+            pass
 
-        return (json.dumps(meta, indent=2, default=str), width, height, ",".join(channels))
+    return (json.dumps(meta, indent=2, default=str), width, height, ",".join(channels))
 
 
-NODE_CLASS_MAPPINGS = {"EXRMetadataReaderMEC": EXRMetadataReaderMEC}
-NODE_DISPLAY_NAME_MAPPINGS = {"EXRMetadataReaderMEC": "EXR Metadata Reader (C2C)"}
+NODE_CLASS_MAPPINGS: dict = {}
+NODE_DISPLAY_NAME_MAPPINGS: dict = {}

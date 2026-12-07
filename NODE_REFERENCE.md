@@ -3337,39 +3337,12 @@ Map scene-linear HDR to display-referred SDR [0,1] via filmic or Reinhard operat
 ## 🐺 C2C/🎬 NukeMax/IO
 
 
-### EXRMetadataReaderMEC
+### EXRMetadataReaderMEC (merged)
 
-**Shown in the menu as:** EXR Metadata Reader (C2C)
-
-Read OpenEXR header (compression, channels, custom attributes) without decoding pixels. Uses OpenEXR if installed, otherwise pure-Python parser.
-
-**Source:** `ComfyUI-NukeMaxNodes/nukemax/nodes/io/exr_metadata_reader.py`  
-**Provenance:** ComfyUI-ACES-IO — BISAM20 (https://github.com/BISAM20/ComfyUI-ACES-IO) - per CREDITS.md
-
-**Required inputs**
-
-| Parameter | Type | Constraints | What it does |
-|---|---|---|---|
-| `file_path` | `STRING` | default `""` | Absolute path to a .exr file. |
-
-**Optional inputs**
-
-| Parameter | Type | Constraints | What it does |
-|---|---|---|---|
-| `force_pure_python` | `BOOLEAN` | default `False` | Skip OpenEXR even if installed; useful for benchmarking. |
-| `include_oiio_attrs` | `BOOLEAN` | default `False` | When off (default), legacy header only. When on, merge OIIO ImageSpec attributes. |
-
-**Outputs**
-
-| # | Name | Type | What it is |
-|---|---|---|---|
-| 0 | `metadata_json` | `STRING` | Pretty-printed JSON of the EXR header attributes plus library/file info. |
-| 1 | `width` | `INT` | Image width derived from dataWindow. |
-| 2 | `height` | `INT` | Image height derived from dataWindow. |
-| 3 | `channels_csv` | `STRING` | Comma-separated list of channel names found in the header. |
-
-
----
+Merged into **NukeMax_EXRMetadataReaderPro** (owner decision D0.48, slice 8). Saved workflows and API prompts that
+still name `EXRMetadataReaderMEC` migrate on load: `file_path` becomes `server_path` with mode `server path`;
+`force_pure_python` / `include_oiio_attrs` are kept; outputs `metadata_json` -> slot 8, `width` -> 1, `height` -> 2,
+`channels_csv` -> 7 (same values).
 
 ### NukeMax_EXRChannelRouter
 
@@ -3430,6 +3403,8 @@ Reads an EXR's headers WITHOUT decoding pixels: size, display / data window, cha
 | Parameter | Type | Constraints | What it does |
 |---|---|---|---|
 | `server_path` | `STRING` | default `""` | — |
+| `include_oiio_attrs` | `BOOLEAN` | default `False` | metadata_json: also merge the OpenImageIO ImageSpec attributes. |
+| `force_pure_python` | `BOOLEAN` | default `False` | metadata_json: built-in header parser even when OpenEXR is installed. |
 
 **Outputs**
 
@@ -3442,6 +3417,8 @@ Reads an EXR's headers WITHOUT decoding pixels: size, display / data window, cha
 | 4 | `channels` | `STRING` | — |
 | 5 | `compression` | `STRING` | — |
 | 6 | `timecode` | `STRING` | — |
+| 7 | `channels_csv` | `STRING` | First part's channel names, comma-separated (former EXR Metadata Reader). |
+| 8 | `metadata_json` | `STRING` | Header attributes JSON in the former EXR Metadata Reader's shape. |
 
 
 ---

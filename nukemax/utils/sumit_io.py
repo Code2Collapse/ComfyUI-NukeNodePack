@@ -169,12 +169,12 @@ def read_image_oiio_spec(filepath: str) -> dict:
         "channelnames": list(spec.channelnames),
         "format": str(spec.format),
     }
-    for i in range(spec.extra_attribs):
-        p = spec.extra_attrib(i)
+    # OIIO 3.x: extra_attribs is a ParamValueList (iterable), not a count - range() over it raised TypeError
+    for p in spec.extra_attribs:
         try:
             out[p.name] = p.value
         except Exception:  # noqa: BLE001
-            out[p.name] = repr(p.value)
+            out[p.name] = repr(p)
     return out
 
 

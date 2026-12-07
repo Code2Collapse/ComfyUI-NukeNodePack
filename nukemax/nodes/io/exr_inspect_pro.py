@@ -19,6 +19,7 @@ import torch
 
 from ...vendor.c2c_core.video import exr as _exr
 from . import read_exr_pro as RP
+from .exr_metadata_reader import _parse_exr_header_pure, legacy_header
 
 FILE_MODES = ("file (input folder)", "server path")
 
@@ -81,6 +82,24 @@ def summary(r: dict) -> str:
     return "\n".join(lines)
 
 
+def _report_from_header(path: str, why: Exception) -> dict:
+    """header_report()'s shape from the built-in header parser (first part only), when OpenImageIO cannot read it."""
+    attrs = _parse_exr_header_pure(path)["attributes"]
+    val = lambda k: (attrs.get(k) or {}).get("value")  # noqa: E731
+    dw, disp = val("dataWindow"), val("displayWindow")
+    w, h = (dw[2] - dw[0] + 1, dw[3] - dw[1] + 1) if isinstance(dw, list) and len(dw) == 4 else (0, 0)
+    chans = [{"name": c.get("name", "?"), "type": str(c.get("pixel_type"))} for c in (val("channels") or [])]
+    comp = val("compression")
+    part = {"part": 0, "name": None, "data_window": dw, "display_window": disp, "channels": chans,
+            "compression": str(comp).lower() if comp is not None else None, "timecode": None, "frame": None,
+            "colour": {}, "deep": False}
+    return {"file": path, "width": int(w), "height": int(h), "part_count": 1,
+            "bit_depth": sorted({c["type"] for c in chans}), "data_window": dw, "display_window": disp,
+            "compression": part["compression"], "timecode": None, "frame": None, "colour": {}, "deep": False,
+            "fps": None, "parts": [part], "layers": [], "header": {k: v.get("value") for k, v in attrs.items()},
+            "reader": f"built-in header parser ({type(why).__name__}: {why})"}
+
+
 def _file_inputs():
     files = RP.input_exr_files() or [""]
     return {"file": (files, {"tooltip": "An EXR in the input folder (Upload EXR on NukeMax Read EXR Pro)."}),
@@ -90,8 +109,9 @@ def _file_inputs():
 class NukeMax_EXRMetadataReaderPro:
     CATEGORY = "NukeMax/IO"
     FUNCTION = "execute"
-    RETURN_TYPES = ("STRING", "INT", "INT", "INT", "STRING", "STRING", "STRING")
-    RETURN_NAMES = ("metadata", "width", "height", "part_count", "channels", "compression", "timecode")
+    RETURN_TYPES = ("STRING", "INT", "INT", "INT", "STRING", "STRING", "STRING", "STRING", "STRING")
+    RETURN_NAMES = ("metadata", "width", "height", "part_count", "channels", "compression", "timecode",
+                    "channels_csv", "metadata_json")
     OUTPUT_TOOLTIPS = (
         "Full JSON report of header attributes, parts, windows, and layers; connect to Write EXR Pro or Viewer Pro.",
         "Image width in pixels from the EXR header; connect to Reformat or Constant nodes.",
@@ -100,6 +120,9 @@ class NukeMax_EXRMetadataReaderPro:
         "Comma-separated list of all channel names across parts; connect to Shuffle or display nodes.",
         "Compression codec recorded in the EXR header; connect to display or routing nodes.",
         "SMPTE timecode string from the EXR header (empty if absent); connect to slate or display nodes.",
+        "Channel names of the first part, comma-separated without spaces (the former EXR Metadata Reader output).",
+        "The raw header attributes as JSON in the former EXR Metadata Reader's shape (attributes / library / file / "
+        "bytes, plus oiio when include_oiio_attrs is on).",
     )
     OUTPUT_NODE = True
     DESCRIPTION = ("Reads an EXR's headers WITHOUT decoding pixels: size, display / data window, channels and their "
@@ -107,22 +130,48 @@ class NukeMax_EXRMetadataReaderPro:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": _file_inputs(), "optional": {"server_path": ("STRING", {"default": "", "tooltip": "Explicit EXR file path on the server used when mode is 'server path'."})}}
+        return {"required": _file_inputs(), "optional": {
+            "server_path": ("STRING", {"default": "", "tooltip": "Explicit EXR file path on the server used when mode is 'server path'."}),
+            # D0.48 slice 8: the former EXR Metadata Reader's options (appended; they shape channels_csv / metadata_json)
+            "include_oiio_attrs": ("BOOLEAN", {"default": False, "tooltip": "metadata_json: also merge the OpenImageIO ImageSpec attributes (key 'oiio')."}),
+            "force_pure_python": ("BOOLEAN", {"default": False, "tooltip": "metadata_json: parse the header with the built-in reader even when the OpenEXR package is installed."}),
+        }}
 
     @classmethod
-    def IS_CHANGED(cls, file="", mode=FILE_MODES[0], server_path=""):
+    def VALIDATE_INPUTS(cls, file=""):
+        # "" is what a migrated EXR Metadata Reader carries (it always read a server path); any other name must be in
+        # the input folder, as the list check this replaces required.
+        if file in ("", None) or file in (RP.input_exr_files() or [""]):
+            return True
+        return f"NukeMax EXR Metadata Reader Pro: {file} is not in the input folder - upload it again."
+
+    @classmethod
+    def IS_CHANGED(cls, file="", mode=FILE_MODES[0], server_path="", **kw):
+        # **kw: core passes every input here, the appended ones too
         try:
-            return RP.fingerprint(RP.resolve(mode, file, server_path), "file (input folder)")
+            fp = RP.fingerprint(RP.resolve(mode, file, server_path), "file (input folder)")
         except Exception as exc:  # noqa: BLE001
             return f"error|{exc}"
+        extra = "|".join(f"{k}={bool(kw.get(k, False))}" for k in ("include_oiio_attrs", "force_pure_python"))
+        return fp if extra == "include_oiio_attrs=False|force_pure_python=False" else f"{fp}|{extra}"
 
-    def execute(self, file="", mode=FILE_MODES[0], server_path=""):
-        r = header_report(RP.resolve(mode, file, server_path))
+    def execute(self, file="", mode=FILE_MODES[0], server_path="", include_oiio_attrs=False, force_pure_python=False):
+        path = RP.resolve(mode, file, server_path)
+        try:
+            legacy = legacy_header(path, force_pure_python=force_pure_python, include_oiio_attrs=include_oiio_attrs)
+        except Exception as exc:  # noqa: BLE001 - the extra outputs never cost the node its report
+            legacy = (json.dumps({"error": f"{type(exc).__name__}: {exc}"}, indent=2), 0, 0, "")
+        try:
+            r = header_report(path)
+        except Exception as exc:  # noqa: BLE001
+            if legacy[3] == "" and legacy[1] == 0:
+                raise
+            r = _report_from_header(path, exc)                   # no OpenImageIO here: the built-in header reader
         if mode != "server path":
             r["file"] = RP.rel_to_input(r["file"])            # the input-relative name, not this machine's path
         chans = ", ".join(c["name"] for p in r["parts"] for c in p["channels"])
         out = (json.dumps(r, indent=2, default=str), int(r["width"]), int(r["height"]), int(r["part_count"]), chans,
-               str(r["compression"] or ""), str(r["timecode"] or ""))
+               str(r["compression"] or ""), str(r["timecode"] or ""), legacy[3], legacy[0])
         return {"ui": {"text": [summary(r)]}, "result": out}
 
 
