@@ -31,6 +31,7 @@ from ...utils.resilience import resilient
 from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
 from ..._tensor_util import reflect_pad
+from .._keyframes import _parse_keyframes, _eval_curve  # noqa: F401  L7.28: shared helpers, re-exported
 
 _LUMA = (0.2126, 0.7152, 0.0722)
 
@@ -783,8 +784,11 @@ class Transform:
             "wrap": (("black", "edge", "reflection"), {"default": "black", "tooltip": "How pixels outside the source frame are filled: black (zeros), edge (border clamp), or reflection."}),
         }, "optional": {
             "center_x": ("FLOAT", {"default": -1.0, "min": -8192, "max": 8192, "step": 1,
-                         "tooltip": "-1 = image centre (legacy default)."}),
-            "center_y": ("FLOAT", {"default": -1.0, "min": -8192, "max": 8192, "step": 1, "tooltip": "Vertical pivot coordinate in pixels for rotation, scale, and skew (-1 uses image center). Raising it moves the pivot down."}),
+                         "tooltip": "Horizontal pivot in pixels for rotation, scale and skew; -1 (any negative) = "
+                                    "image centre (legacy default). Keyed: a curve that crosses 0 JUMPS from the "
+                                    "image centre to the left edge, because negatives mean 'centre' - key the real "
+                                    "pixel position on every key instead of -1."}),
+            "center_y": ("FLOAT", {"default": -1.0, "min": -8192, "max": 8192, "step": 1, "tooltip": "Vertical pivot coordinate in pixels for rotation, scale, and skew (-1, any negative, uses image center). Raising it moves the pivot down. Keyed: a curve that crosses 0 JUMPS from the image centre to the top edge, because negatives mean 'centre' - key the real pixel position on every key instead of -1."}),
             "skew_x": ("FLOAT", {"default": 0.0, "min": -89.0, "max": 89.0, "step": 0.1, "tooltip": "Horizontal skew angle in degrees. Raising or lowering it shears horizontally."}),
             "skew_y": ("FLOAT", {"default": 0.0, "min": -89.0, "max": 89.0, "step": 0.1, "tooltip": "Vertical skew angle in degrees. Raising or lowering it shears vertically."}),
             "scale_x": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 16.0, "step": 0.01, "tooltip": "Additional horizontal scale multiplier combined with scale. Raising it stretches horizontally; lowering it squashes."}),
@@ -799,13 +803,20 @@ class Transform:
                                     "(sharpest, can ring). Shrinking widens the kernel so it also filters. "
                                     "'use filter' keeps the filter setting."}),
             "motion_blur": ("INT", {"default": 0, "min": 0, "max": 64,
-                            "tooltip": "Motion blur samples (0 = off). Blurs along the move from the untransformed "
-                                       "picture to this transform, as if it happened in one frame."}),
+                            "tooltip": "Motion blur samples (0 = off). Without keyframes: blurs along the move from "
+                                       "the untransformed picture to this transform, as if it happened in one frame. "
+                                       "With keyframes: blurs along the animated curves around each frame (see "
+                                       "shutter / shutter_offset)."}),
             "shutter": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 2.0, "step": 0.01,
-                        "tooltip": "Fraction of the move the shutter covers. Raising it lengthens the blur."}),
+                        "tooltip": "Shutter length. Without keyframes: the fraction of the untransformed -> set "
+                                   "move it covers. With keyframes: its length in FRAMES (0.5 = half a frame, "
+                                   "1 = a whole frame of animation). Raising it lengthens the blur."}),
             "shutter_offset": (("end", "centred", "start"), {"default": "end",
-                               "tooltip": "Where the shutter sits against the set transform: ending on it, centred "
-                                          "on it, or starting on it (overshoots)."}),
+                               "tooltip": "Where the shutter sits. Without keyframes, against the set transform: "
+                                          "ending on it, centred on it, or starting on it (overshoots past it). With "
+                                          "keyframes, against each frame's time t: end = [t - shutter, t] (toward the "
+                                          "previous frame), centred = around t, start = [t, t + shutter] (toward the "
+                                          "next frame)."}),
             # L7.11 slice 16, appended: animated values (Nuke per-knob keyframes) over the batch
             "keyframes": ("STRING", {"default": "", "multiline": True,
                           "tooltip": 'Animated values per batch frame (empty = static, unchanged). JSON per knob: '
@@ -813,8 +824,10 @@ class Transform:
                                      'Knobs: translate_x/y, rotate, scale, center_x/y, skew_x/y, scale_x/y. '
                                      'Frames are batch indices; values between keys are interpolated, held '
                                      'outside. Optional "interpolation": "linear" | "smooth" | "constant". '
-                                     'Knobs without keys use the widget value. With keys, motion_blur blurs '
-                                     'along the real per-frame move (previous frame -> this frame).'}),
+                                     'Knobs without keys use the widget value. Keyed values must be finite and '
+                                     'inside the widget range (an error names knob + frame). With keys, '
+                                     'motion_blur samples the curves over the shutter interval in frames '
+                                     '(default shutter 0.5 + end = the last half frame before each frame).'}),
         }}
 
     def execute(self, image, translate_x, translate_y, rotate, scale, filter, wrap,
@@ -862,55 +875,17 @@ _TRANSFORM_KNOBS = ("translate_x", "translate_y", "rotate", "scale", "center_x",
 
 def _parse_transform_keyframes(text):
     """Parse the keyframes JSON -> ({knob_index: [(frame, value), ...] sorted}, interpolation). Empty -> ({}, ..).
-    Unknown knobs / bad values raise a ValueError naming them (no silent ignore)."""
-    return _parse_keyframes(text, _TRANSFORM_KNOBS, "Transform", '{"translate_x": {"0": 0, "24": 200}}')
+    Unknown knobs / bad values raise a ValueError naming them (no silent ignore). L7.28: keyed values must be finite
+    and inside the knob's widget range (min..max of INPUT_TYPES, e.g. scale >= 0.01, skew within +-89)."""
+    return _parse_keyframes(text, _TRANSFORM_KNOBS, "Transform", '{"translate_x": {"0": 0, "24": 200}}',
+                            ranges=_transform_knob_ranges())
 
 
-def _parse_keyframes(text, knobs, label, example):
-    """Shared keyframe parser (Transform, CornerPin): JSON {knob: {frame: value}, "interpolation": ...} ->
-    ({knob_index: [(frame, value), ...] sorted}, interpolation). Empty -> ({}, "linear")."""
-    import json
-    t = (text or "").strip()
-    if not t:
-        return {}, "linear"
-    try:
-        data = json.loads(t)
-    except Exception as e:
-        raise ValueError(f"{label} keyframes is not valid JSON ({e}). Example: {example}") from e
-    if not isinstance(data, dict):
-        raise ValueError(f"{label} keyframes must be a JSON object of knob -> {{frame: value}}.")
-    interp = str(data.pop("interpolation", "linear"))
-    if interp not in ("linear", "smooth", "constant"):
-        raise ValueError(f"{label} keyframes interpolation '{interp}' is not linear, smooth or constant.")
-    curves = {}
-    for k, v in data.items():
-        if k not in knobs:
-            raise ValueError(f"{label} keyframes: unknown knob '{k}'. Use one of {', '.join(knobs)}.")
-        if not isinstance(v, dict) or not v:
-            raise ValueError(f"{label} keyframes: '{k}' needs an object of frame -> value, e.g. {{\"0\": 1.0}}.")
-        try:
-            keys = sorted((float(f), float(val)) for f, val in v.items())
-        except (TypeError, ValueError) as e:
-            raise ValueError(f"{label} keyframes: '{k}' has a non-numeric frame or value ({e}).") from e
-        curves[knobs.index(k)] = keys
-    return curves, interp
-
-
-def _eval_curve(keys, t, interp):
-    """Value of a key list at (fractional) frame t; held before the first and after the last key."""
-    if t <= keys[0][0]:
-        return keys[0][1]
-    if t >= keys[-1][0]:
-        return keys[-1][1]
-    for (f0, v0), (f1, v1) in zip(keys, keys[1:]):
-        if f0 <= t <= f1:
-            if interp == "constant" or f1 == f0:
-                return v0 if t < f1 else v1
-            u = (t - f0) / (f1 - f0)
-            if interp == "smooth":
-                u = u * u * (3.0 - 2.0 * u)
-            return v0 + (v1 - v0) * u
-    return keys[-1][1]
+def _transform_knob_ranges():
+    """knob -> (min, max) read from Transform's own widgets, so keyed values obey exactly the widget limits."""
+    it = Transform.INPUT_TYPES()
+    spec = {**it["required"], **it["optional"]}
+    return {k: (float(spec[k][1]["min"]), float(spec[k][1]["max"])) for k in _TRANSFORM_KNOBS}
 
 
 def _transform_animated(x, params, curves, interp, mode, pad, kern, invert, n, shutter, shutter_offset):

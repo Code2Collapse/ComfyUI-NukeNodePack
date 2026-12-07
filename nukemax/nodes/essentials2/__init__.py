@@ -21,7 +21,7 @@ from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
 from ..._tensor_util import reflect_pad
 from ..._tensor_util import check_frame_counts
-from ..essentials import _parse_keyframes, _eval_curve  # L7.11 slice 17: shared keyframe curves
+from .._keyframes import _parse_keyframes, _eval_curve  # L7.11 slice 17 / L7.28: shared curves, own module
 
 try:
     import cv2
@@ -491,6 +491,10 @@ class CornerPin:
             out = []
             for i in range(B):
                 v = [_eval_curve(curves[k], float(i), interp) if k in curves else params[k] for k in range(16)]
+                bad = _cornerpin_degenerate(W, H, v)
+                if bad:
+                    raise ValueError(f"CornerPin keyframes: frame {i}: the {bad} quad is degenerate (three corners "
+                                     "in a line or zero area), so no perspective maps it. Move a corner key.")
                 M = _cornerpin_matrix(W, H, v, invert)
                 arr = np.ascontiguousarray(image[i].detach().cpu().float().numpy())
                 w = cv2.warpPerspective(arr, M, (W, H), flags=flags, borderValue=0)
@@ -500,6 +504,12 @@ class CornerPin:
                           [from3_x * W, from3_y * H], [from4_x * W, from4_y * H]])
         dst = np.float32([[to1_x * W, to1_y * H], [to2_x * W, to2_y * H],
                           [to3_x * W, to3_y * H], [to4_x * W, to4_y * H]])
+        bad = _cornerpin_degenerate(W, H, [float(t) for t in params])
+        if bad:
+            # L7.28: a degenerate static quad used to give a singular matrix and a silent flat/black frame. It now
+            # raises too (no valid quad changes: its result stays bit-identical).
+            raise ValueError(f"CornerPin: the {bad} quad is degenerate (three corners in a line or zero area), so "
+                             "no perspective maps it. Move a corner.")
         if invert:
             src, dst = dst, src
         M = cv2.getPerspectiveTransform(src, dst)
@@ -516,6 +526,19 @@ class CornerPin:
 
 _CORNERPIN_KNOBS = ("to1_x", "to1_y", "to2_x", "to2_y", "to3_x", "to3_y", "to4_x", "to4_y",
                     "from1_x", "from1_y", "from2_x", "from2_y", "from3_x", "from3_y", "from4_x", "from4_y")
+
+
+def _cornerpin_degenerate(W, H, v, rel_eps=1e-6):
+    """'to' / 'from' when that quad (16 knob values, _CORNERPIN_KNOBS order) has three collinear corners or zero area
+    (cv2.getPerspectiveTransform is then singular), else ''. Tolerance is relative to the frame area."""
+    eps = rel_eps * float(W) * float(H)
+    for name, off in (("to", 0), ("from", 8)):
+        pts = [(v[off + 2 * j] * W, v[off + 2 * j + 1] * H) for j in range(4)]
+        for a in range(4):
+            p0, p1, p2 = pts[a], pts[(a + 1) % 4], pts[(a + 2) % 4]
+            if abs((p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])) <= eps:
+                return name
+    return ""
 
 
 def _cornerpin_matrix(W, H, v, invert):
