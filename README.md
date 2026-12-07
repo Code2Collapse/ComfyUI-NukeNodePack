@@ -241,6 +241,8 @@ ComfyUI with this pack and fails on an import failure, no registered node, or a 
 - Transform keyframes (new 2026-12-07): the optional `keyframes` input animates any Transform value over the batch,
   e.g. `{"translate_x": {"0": 0, "24": 200}}`, with linear / smooth / constant interpolation. Motion blur then
   follows the real move between frames. Empty (the default) gives exactly the old output.
+- CornerPin keyframes (new 2026-12-07): the same optional `keyframes` input on CornerPin animates any of the 16 corner
+  values (`to1_x`..`to4_y`, `from1_x`..`from4_y`). Empty (the default) gives exactly the old output.
 - Mocha transform tracks (fixed 2026-11-04): Apply Tracking moves the insert with the track (it moved it the opposite
   way), so Invert Track + Apply Tracking now stabilises a transform track as it already did for corner pins. The
   output mask shows where the warp has picture (it was all white), and an output size different from the source is
