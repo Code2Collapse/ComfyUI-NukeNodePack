@@ -6,6 +6,7 @@
 # runs on the image's own device (no GPU hop / chunk sink), the edge band radius can be set (0 = radiance's
 # radius // 2), alpha may come from a MASK or the foreground's 4th channel, and a wrap-only output is added.
 # Checked against the original in tests/test_l711_slice1.py.
+# edge_extend (edge decontamination, L9.81) is written from scratch: Nuke EdgeExtend-style normalised blur.
 # TimeOffset is written from scratch (no source): Nuke TimeOffset semantics on a B = T batch.
 """Light Wrap (radiance port) and Time Offset (L7.11 slice 1)."""
 from __future__ import annotations
@@ -43,7 +44,21 @@ def _frames(x: torch.Tensor, n: int, what: str) -> torch.Tensor:
                      f"Give it 1 frame or {n} frames.")
 
 
-def light_wrap(fg, alpha, bg, intensity, radius, edge_radius=0, premultiplied_input=False):
+def edge_extend(straight, matte, radius, core=0.98):
+    """Edge decontamination: replace soft-edge colour (polluted by the old backing) with colour pushed out of
+    the solid core: ext = blur(fg*core)/blur(core); non-core pixels take ext (alpha is untouched), core pixels
+    and pixels the radius cannot reach keep their colour. radius 0 = unchanged."""
+    if int(radius) <= 0:
+        return straight
+    solid = (matte >= float(core)).to(straight.dtype).unsqueeze(-1)
+    num = blur_bhwc(straight * solid, int(radius))
+    den = blur_bhwc(solid, int(radius))
+    ok = den > 1e-6
+    ext = torch.where(ok, num / den.clamp(min=1e-6), straight)
+    return torch.where(solid > 0.5, straight, ext)
+
+
+def light_wrap(fg, alpha, bg, intensity, radius, edge_radius=0, premultiplied_input=False, edge_extend_radius=0):
     """-> (composite, wrap_only, premult_fg) all [B,H,W,3]; alpha [B,H,W] in 0..1."""
     fg = fg[..., :3].float().clamp(min=0.0)
     matte = alpha.float().clamp(0.0, 1.0)
@@ -53,6 +68,8 @@ def light_wrap(fg, alpha, bg, intensity, radius, edge_radius=0, premultiplied_in
                                torch.zeros_like(fg))
     else:
         straight = fg
+    if int(edge_extend_radius) > 0:
+        straight = edge_extend(straight, matte, int(edge_extend_radius))
     er = int(edge_radius) if int(edge_radius) > 0 else max(1, int(radius) // 2)
     if intensity > 0.0:
         soft_bg = blur_bhwc(bg, int(radius))
@@ -101,9 +118,12 @@ class LightWrap:
                            "tooltip": "How far (pixels) the wrap reaches inside the alpha edge. 0 = half of diffuse (radiance default)."}),
             "premultiplied_input": ("BOOLEAN", {"default": False,
                                     "tooltip": "On when the foreground is already multiplied by its alpha; it is divided first."}),
+            "edge_extend": ("INT", {"default": 0, "min": 0, "max": 256, "step": 1,
+                            "tooltip": "Edge decontaminate: replaces the colour of soft alpha edges (hair, motion blur) with colour spread out from the solid core, removing the old green/blue backing fringe. Radius in pixels; 0 = off."}),
         }}
 
-    def execute(self, foreground, background, intensity, diffuse, alpha=None, edge_width=0, premultiplied_input=False):
+    def execute(self, foreground, background, intensity, diffuse, alpha=None, edge_width=0, premultiplied_input=False,
+                edge_extend=0):
         require_image_bhwc(foreground)
         require_image_bhwc(background)
         n, h, w = foreground.shape[:3]
@@ -125,7 +145,7 @@ class LightWrap:
         alpha = _frames(alpha, n, "alpha")
         background = _frames(background, n, "background")
         comp, wrap, premult = light_wrap(foreground, alpha, background, float(intensity), int(diffuse),
-                                         int(edge_width), bool(premultiplied_input))
+                                         int(edge_width), bool(premultiplied_input), int(edge_extend))
         return (comp.contiguous(), premult.contiguous(), wrap.contiguous(), alpha.float().clamp(0, 1).contiguous())
 
 
