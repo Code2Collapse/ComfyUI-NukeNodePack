@@ -238,6 +238,9 @@ ComfyUI with this pack and fails on an import failure, no registered node, or a 
 - Transform (fixed 2026-11-03): a rotation with a centre, skew or per-axis scale set now rotates the picture. Before,
   it squashed the picture, collapsing it entirely at 45 degrees. With only a centre set, the result equals the plain
   path.
+- Transform keyframes (new 2026-12-07): the optional `keyframes` input animates any Transform value over the batch,
+  e.g. `{"translate_x": {"0": 0, "24": 200}}`, with linear / smooth / constant interpolation. Motion blur then
+  follows the real move between frames. Empty (the default) gives exactly the old output.
 - Mocha transform tracks (fixed 2026-11-04): Apply Tracking moves the insert with the track (it moved it the opposite
   way), so Invert Track + Apply Tracking now stabilises a transform track as it already did for corner pins. The
   output mask shows where the warp has picture (it was all white), and an output size different from the source is
