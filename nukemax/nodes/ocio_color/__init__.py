@@ -716,10 +716,11 @@ class LUTApply:
         }}
 
     @classmethod
-    def VALIDATE_INPUTS(cls, lut_file="", native_lut_path=""):
-        # A migrated LUT Apply (C2C) carries lut_file "" and its path in native_lut_path. Anything else must be in
-        # the list, as the core list check this replaces required.
-        if lut_file in ("", None) and native_lut_path and str(native_lut_path).strip():
+    def VALIDATE_INPUTS(cls, lut_file="", native_lut_path=None):
+        # A migrated LUT Apply (C2C) carries lut_file "" and its path in native_lut_path. Core does not pass a LINKED
+        # input here (native_lut_path stays None): the path arrives at run time. Anything else must be in the list,
+        # as the core list check this replaces required.
+        if lut_file in ("", None) and (native_lut_path is None or str(native_lut_path).strip()):
             return True
         if lut_file in _lut_choices(_LUT_EXTS):
             return True
