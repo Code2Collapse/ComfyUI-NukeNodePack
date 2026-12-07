@@ -863,6 +863,12 @@ _TRANSFORM_KNOBS = ("translate_x", "translate_y", "rotate", "scale", "center_x",
 def _parse_transform_keyframes(text):
     """Parse the keyframes JSON -> ({knob_index: [(frame, value), ...] sorted}, interpolation). Empty -> ({}, ..).
     Unknown knobs / bad values raise a ValueError naming them (no silent ignore)."""
+    return _parse_keyframes(text, _TRANSFORM_KNOBS, "Transform", '{"translate_x": {"0": 0, "24": 200}}')
+
+
+def _parse_keyframes(text, knobs, label, example):
+    """Shared keyframe parser (Transform, CornerPin): JSON {knob: {frame: value}, "interpolation": ...} ->
+    ({knob_index: [(frame, value), ...] sorted}, interpolation). Empty -> ({}, "linear")."""
     import json
     t = (text or "").strip()
     if not t:
@@ -870,24 +876,23 @@ def _parse_transform_keyframes(text):
     try:
         data = json.loads(t)
     except Exception as e:
-        raise ValueError(f"Transform keyframes is not valid JSON ({e}). Example: "
-                         '{"translate_x": {"0": 0, "24": 200}}') from e
+        raise ValueError(f"{label} keyframes is not valid JSON ({e}). Example: {example}") from e
     if not isinstance(data, dict):
-        raise ValueError("Transform keyframes must be a JSON object of knob -> {frame: value}.")
+        raise ValueError(f"{label} keyframes must be a JSON object of knob -> {{frame: value}}.")
     interp = str(data.pop("interpolation", "linear"))
     if interp not in ("linear", "smooth", "constant"):
-        raise ValueError(f"Transform keyframes interpolation '{interp}' is not linear, smooth or constant.")
+        raise ValueError(f"{label} keyframes interpolation '{interp}' is not linear, smooth or constant.")
     curves = {}
     for k, v in data.items():
-        if k not in _TRANSFORM_KNOBS:
-            raise ValueError(f"Transform keyframes: unknown knob '{k}'. Use one of {', '.join(_TRANSFORM_KNOBS)}.")
+        if k not in knobs:
+            raise ValueError(f"{label} keyframes: unknown knob '{k}'. Use one of {', '.join(knobs)}.")
         if not isinstance(v, dict) or not v:
-            raise ValueError(f"Transform keyframes: '{k}' needs an object of frame -> value, e.g. {{\"0\": 1.0}}.")
+            raise ValueError(f"{label} keyframes: '{k}' needs an object of frame -> value, e.g. {{\"0\": 1.0}}.")
         try:
             keys = sorted((float(f), float(val)) for f, val in v.items())
         except (TypeError, ValueError) as e:
-            raise ValueError(f"Transform keyframes: '{k}' has a non-numeric frame or value ({e}).") from e
-        curves[_TRANSFORM_KNOBS.index(k)] = keys
+            raise ValueError(f"{label} keyframes: '{k}' has a non-numeric frame or value ({e}).") from e
+        curves[knobs.index(k)] = keys
     return curves, interp
 
 

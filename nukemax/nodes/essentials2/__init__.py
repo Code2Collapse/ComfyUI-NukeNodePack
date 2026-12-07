@@ -21,6 +21,7 @@ from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
 from ..._tensor_util import reflect_pad
 from ..._tensor_util import check_frame_counts
+from ..essentials import _parse_keyframes, _eval_curve  # L7.11 slice 17: shared keyframe curves
 
 try:
     import cv2
@@ -464,15 +465,37 @@ class CornerPin:
                 "from4_y": p(1.0, "Normalized Y of the bottom-left SOURCE corner (Nuke CornerPin2D 'from'). The quad these four corners mark is pinned onto the 'to' corners; the defaults are the image corners."),
                 "invert": ("BOOLEAN", {"default": False, "tooltip": "Apply the inverse pin (to -> from): un-pins a pinned plate, e.g. to paint on it flat."}),
                 "filter": (("linear", "nearest", "cubic", "lanczos4"), {"default": "linear", "tooltip": "Resampling filter: linear (the old result), nearest (no filtering), cubic (sharper), lanczos4 (sharpest, can ring)."}),
+                # L7.11 slice 17, appended: animated corners (Nuke per-knob keyframes) over the batch
+                "keyframes": ("STRING", {"default": "", "multiline": True,
+                              "tooltip": 'Animated corners per batch frame (empty = static, unchanged). JSON per knob: '
+                                         '{"to1_x": {"0": 0.0, "24": 0.2}, "to3_y": {"0": 1.0, "24": 0.8}}. '
+                                         'Knobs: to1_x..to4_y, from1_x..from4_y (normalised). Frames are batch '
+                                         'indices; values between keys are interpolated, held outside. Optional '
+                                         '"interpolation": "linear" | "smooth" | "constant". Knobs without keys '
+                                         'use the widget value.'}),
                 }}
     def execute(self, image, to1_x, to1_y, to2_x, to2_y, to3_x, to3_y, to4_x, to4_y,
                 from1_x=0.0, from1_y=0.0, from2_x=1.0, from2_y=0.0, from3_x=1.0, from3_y=1.0,
-                from4_x=0.0, from4_y=1.0, invert=False, filter="linear"):
+                from4_x=0.0, from4_y=1.0, invert=False, filter="linear", keyframes=""):
         require_image_bhwc(image)
         if not _HAVE_CV2:
             # A22 L9.137: this returned the input unchanged without a word
             raise RuntimeError("Corner Pin needs opencv-python: pip install opencv-python, then restart ComfyUI.")
         B, H, W, C = image.shape
+        params = (to1_x, to1_y, to2_x, to2_y, to3_x, to3_y, to4_x, to4_y,
+                  from1_x, from1_y, from2_x, from2_y, from3_x, from3_y, from4_x, from4_y)
+        curves, interp = _parse_keyframes(keyframes, _CORNERPIN_KNOBS, "CornerPin", '{"to1_x": {"0": 0.0, "24": 0.2}}')
+        flags = {"nearest": cv2.INTER_NEAREST, "cubic": cv2.INTER_CUBIC,
+                 "lanczos4": cv2.INTER_LANCZOS4}.get(str(filter), cv2.INTER_LINEAR)
+        if curves:
+            out = []
+            for i in range(B):
+                v = [_eval_curve(curves[k], float(i), interp) if k in curves else params[k] for k in range(16)]
+                M = _cornerpin_matrix(W, H, v, invert)
+                arr = np.ascontiguousarray(image[i].detach().cpu().float().numpy())
+                w = cv2.warpPerspective(arr, M, (W, H), flags=flags, borderValue=0)
+                out.append(torch.from_numpy(w.reshape(H, W, -1)))
+            return (torch.stack(out, 0).to(image.device),)
         src = np.float32([[from1_x * W, from1_y * H], [from2_x * W, from2_y * H],
                           [from3_x * W, from3_y * H], [from4_x * W, from4_y * H]])
         dst = np.float32([[to1_x * W, to1_y * H], [to2_x * W, to2_y * H],
@@ -489,6 +512,19 @@ class CornerPin:
             w = cv2.warpPerspective(arr, M, (W, H), flags=flags, borderValue=0)
             out.append(torch.from_numpy(w.reshape(H, W, -1)))
         return (torch.stack(out, 0).to(image.device),)
+
+
+_CORNERPIN_KNOBS = ("to1_x", "to1_y", "to2_x", "to2_y", "to3_x", "to3_y", "to4_x", "to4_y",
+                    "from1_x", "from1_y", "from2_x", "from2_y", "from3_x", "from3_y", "from4_x", "from4_y")
+
+
+def _cornerpin_matrix(W, H, v, invert):
+    """Perspective matrix for 16 knob values in _CORNERPIN_KNOBS order (same maths as the static path)."""
+    dst = np.float32([[v[0] * W, v[1] * H], [v[2] * W, v[3] * H], [v[4] * W, v[5] * H], [v[6] * W, v[7] * H]])
+    src = np.float32([[v[8] * W, v[9] * H], [v[10] * W, v[11] * H], [v[12] * W, v[13] * H], [v[14] * W, v[15] * H]])
+    if invert:
+        src, dst = dst, src
+    return cv2.getPerspectiveTransform(src, dst)
 
 
 @resilient
