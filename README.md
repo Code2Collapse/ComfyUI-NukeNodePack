@@ -381,6 +381,14 @@ The new inputs on existing nodes leave saved workflows' output unchanged at thei
 - **Viewer**: large frames fit the panel and the pixel probe reads the right coordinates.
 - **NkScript copy / paste** (Ctrl+Shift+C / V) no longer fires while typing in a text field.
 
+## Viewer pixel readout (2026-12-08)
+
+NukeMax Viewer has a new `readout` text output (slot 1, after `image`). It reports the unclipped scene-linear values of the input, before gain, gamma and channel isolation:
+- `probe_x` / `probe_y` set to -1 (the default): whole-frame min / mean / max per channel.
+- A probe position: that pixel, or min / mean / max of a box when `probe_radius` > 0. `probe_frame` picks the frame.
+
+The `image` output and existing inputs are unchanged. The readout is not shown on the node panel; connect it to a text display node.
+
 ## Example workflow
 
 `example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).
