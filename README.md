@@ -394,6 +394,14 @@ The `image` output and existing inputs are unchanged. The readout is not shown o
 
 Saved workflows with the old LUT Apply (C2C) (`LUTApplyMEC`) load as NukeMax LUT Apply (.cube) with interpolation `linear (per channel)` (the old maths, bit for bit): the .cube path moves to `native_lut_path`, `strength` becomes `mix`, links are kept. A `lut_path` that was fed by a link keeps working.
 
+## Plate Stabilizer: reference frame and T/R/S (2026-12-09)
+
+`PlateStabilizerMEC` has four new optional inputs, added after the old ones:
+- `reference_frame`: in `lock_to_first` mode, every frame is pinned to this frame instead of frame 0 (clamped to the clip). `smooth` mode gives the same result for any value.
+- `stabilize_translate` / `stabilize_rotate` / `stabilize_scale`: choose which parts of the motion are removed, like Nuke Stabilize T / R / S. Rotation and scale are taken about the image centre.
+
+`info_json` from these paths also lists each frame's 2x3 correction matrix. With the defaults (frame 0, all three on) the output is unchanged.
+
 ## Example workflow
 
 `example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).
