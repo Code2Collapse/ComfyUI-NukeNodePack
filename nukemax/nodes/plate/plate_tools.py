@@ -242,7 +242,35 @@ def _warp_affine_float(img: torch.Tensor, mat) -> torch.Tensor:
     return out.squeeze(0).permute(1, 2, 0)
 
 
-def _stabilize_v2(images: torch.Tensor, max_features: int, mode: str, sigma: float, tonemap: str, cv2):
+def _rebase_to_reference(mats, ref: int):
+    """frame->frame0 matrices -> frame->frame[ref] matrices (inv(M_ref) after M_i)."""
+    if ref == 0:
+        return mats
+    inv_ref = _invert(mats[ref])
+    return [_compose(inv_ref, m) for m in mats]
+
+
+def _restrict_components(c, H: int, W: int, translate: bool, rotate: bool, scale: bool):
+    """Keep only the chosen parts of a similarity correction, decomposed about the image centre."""
+    import numpy as np
+    if translate and rotate and scale:
+        return c
+    a, b = float(c[0, 0]), float(c[1, 0])
+    s = float(np.hypot(a, b)) or 1.0
+    th = float(np.arctan2(b, a))
+    cx, cy = (W - 1) / 2.0, (H - 1) / 2.0
+    moved = c @ np.array([cx, cy, 1.0])
+    tx, ty = (moved[0] - cx, moved[1] - cy) if translate else (0.0, 0.0)
+    s = s if scale else 1.0
+    th = th if rotate else 0.0
+    ca, sa = s * np.cos(th), s * np.sin(th)
+    # rotate/scale about the centre, then translate
+    return np.array([[ca, -sa, cx - ca * cx + sa * cy + tx],
+                     [sa, ca, cy - sa * cx - ca * cy + ty]], dtype=np.float64)
+
+
+def _stabilize_v2(images: torch.Tensor, max_features: int, mode: str, sigma: float, tonemap: str, cv2,
+                  reference_frame: int = 0, translate: bool = True, rotate: bool = True, scale: bool = True):
     import numpy as np
     det = _detect_view(images, tonemap)
     mats, backend = _estimate_mats(det, max_features, cv2)
@@ -251,18 +279,24 @@ def _stabilize_v2(images: torch.Tensor, max_features: int, mode: str, sigma: flo
     for i in failed:
         j = min((k for k in range(len(mats)) if mats[k] is not None), key=lambda k: abs(k - i))
         mats[i] = mats[j]
+    ref = int(min(max(int(reference_frame), 0), len(mats) - 1))
+    mats = _rebase_to_reference(mats, ref)  # smooth mode is invariant to this (linear smoothing commutes)
     if mode == "smooth":
         sm = _smooth_path(mats, max(0.5, sigma))
         corr = [_compose(_invert(s), m) for s, m in zip(sm, mats)]
     else:
         corr = mats
+    H, W = images.shape[1], images.shape[2]
+    corr = [_restrict_components(c, H, W, translate, rotate, scale) for c in corr]
     out = []
     for i in range(images.shape[0]):
         c = corr[i]
         out.append(images[i] if np.allclose(c, [[1, 0, 0], [0, 1, 0]], atol=1e-9) else _warp_affine_float(images[i], c))
     info = {"backend": backend, "mode": mode, "detection_tonemap": tonemap, "smoothing_frames": sigma,
-            "failed_frames": failed,
-            "corrections": [{"frame": i, "dx": round(float(c[0, 2]), 4), "dy": round(float(c[1, 2]), 4)}
+            "failed_frames": failed, "reference_frame": ref,
+            "components": {"translate": translate, "rotate": rotate, "scale": scale},
+            "corrections": [{"frame": i, "dx": round(float(c[0, 2]), 4), "dy": round(float(c[1, 2]), 4),
+                             "matrix": [[round(float(v), 8) for v in row] for row in c]}
                             for i, c in enumerate(corr)]}
     return (torch.stack(out, 0), json.dumps(info))
 
@@ -289,6 +323,10 @@ class PlateStabilizerMEC:
                 "mode": (["lock_to_first", "smooth"], {"default": "lock_to_first", "tooltip": "lock_to_first: pin every frame to frame 0 (old behaviour). smooth: keep the intended camera move and remove only jitter (Gaussian-smoothed camera path)."}),
                 "smoothing_frames": ("FLOAT", {"default": 8.0, "min": 0.5, "max": 120.0, "step": 0.5, "tooltip": "smooth mode: Gaussian sigma of the camera-path smoothing, in frames. Larger = steadier, follows the move less."}),
                 "detection_tonemap": (["none", "reinhard", "log"], {"default": "none", "tooltip": "HDR-safe tracking: tone-map a COPY of each frame for feature detection only (reinhard x/(1+x) or batch-normalised log). Output pixels are never tone-mapped. Any non-none value (or smooth mode) also warps in float, so values above 1 survive."}),
+                "reference_frame": ("INT", {"default": 0, "min": 0, "max": 100000, "step": 1, "tooltip": "lock_to_first mode: the frame every other frame is pinned to (0 = first frame, old behaviour). Clamped to the batch. smooth mode does not depend on it."}),
+                "stabilize_translate": ("BOOLEAN", {"default": True, "tooltip": "Remove translation (Nuke Stabilize T). Off = the plate keeps its x/y move."}),
+                "stabilize_rotate": ("BOOLEAN", {"default": True, "tooltip": "Remove rotation (Nuke Stabilize R), about the image centre."}),
+                "stabilize_scale": ("BOOLEAN", {"default": True, "tooltip": "Remove scale/zoom (Nuke Stabilize S), about the image centre."}),
             },
         }
 
@@ -300,16 +338,19 @@ class PlateStabilizerMEC:
     DESCRIPTION = "Stabilize a video batch to frame 0 (or smooth the camera path) via ORB+affine (cv2) or FFT translation; optional HDR-safe detection."
 
     def stabilize(self, images: torch.Tensor, max_features: int = 500, mode: str = "lock_to_first",
-                  smoothing_frames: float = 8.0, detection_tonemap: str = "none"):
+                  smoothing_frames: float = 8.0, detection_tonemap: str = "none", reference_frame: int = 0,
+                  stabilize_translate: bool = True, stabilize_rotate: bool = True, stabilize_scale: bool = True):
         require_image_bhwc(images)
         B = images.shape[0]
         if B <= 1:
             return (images, json.dumps({"backend": "noop", "frames": B}))
         cv2 = _try_cv2()
-        if mode != "lock_to_first" or detection_tonemap != "none":
-            # L7.11 slice 6: smoothing + HDR-safe detection. The default path below stays byte-for-byte the old one.
+        comps = (bool(stabilize_translate), bool(stabilize_rotate), bool(stabilize_scale))
+        if mode != "lock_to_first" or detection_tonemap != "none" or int(reference_frame) != 0 or not all(comps):
+            # L7.11 slice 6: smoothing + HDR-safe detection; slice 19: reference frame + T/R/S toggles.
+            # The default path below stays byte-for-byte the old one.
             return _stabilize_v2(images, int(max_features), str(mode), float(smoothing_frames),
-                                 str(detection_tonemap), cv2)
+                                 str(detection_tonemap), cv2, int(reference_frame), *comps)
         if cv2 is None:
             return self._stabilize_fft(images)
         return self._stabilize_orb(images, max_features, cv2)
