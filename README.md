@@ -390,6 +390,10 @@ NukeMax Viewer has a new `readout` text output (slot 1, after `image`). It repor
 
 The `image` output and existing inputs are unchanged. The readout is not shown on the node panel; connect it to a text display node.
 
+## LUT Apply (.cube) absorbs LUT Apply (C2C) (2026-12-09)
+
+Saved workflows with the old LUT Apply (C2C) (`LUTApplyMEC`) load as NukeMax LUT Apply (.cube) with interpolation `linear (per channel)` (the old maths, bit for bit): the .cube path moves to `native_lut_path`, `strength` becomes `mix`, links are kept. A `lut_path` that was fed by a link keeps working.
+
 ## Example workflow
 
 `example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).
