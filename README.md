@@ -391,6 +391,10 @@ NukeMax Viewer has a new `readout` text output (slot 1, after `image`). It repor
 
 The `image` output and existing inputs are unchanged. The readout is not shown on the node panel; connect it to a text display node.
 
+## Viewer panel fits its slot in Nodes 2.0 (2026-12-10)
+
+On recent frontends (seen on 1.61.13) with Nodes 2.0, the NukeMax Viewer channel bar covered the `probe_frame` row and the readout strip covered the status line. The panel now stays inside its own slot, and the picture takes the height that is left. In Nodes 2.0 the picture area is smaller than before (about 120 px instead of 200 px high on a 380 px wide node). Inputs, outputs and saved workflows are unchanged.
+
 ## LUT Apply (.cube) absorbs LUT Apply (C2C) (2026-12-09)
 
 Saved workflows with the old LUT Apply (C2C) (`LUTApplyMEC`) load as NukeMax LUT Apply (.cube) with interpolation `linear (per channel)` (the old maths, bit for bit): the .cube path moves to `native_lut_path`, `strength` becomes `mix`, links are kept. A `lut_path` that was fed by a link keeps working.
