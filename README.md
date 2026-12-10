@@ -371,6 +371,7 @@ The new inputs on existing nodes leave saved workflows' output unchanged at thei
   New 2026-12-07: optional `edge_extend` (pixels, default 0 = off) decontaminates soft alpha edges by spreading core colour outward, removing green/blue backing fringe; alpha is unchanged.
 - **Time Offset**: shift a clip by N frames with hold / loop / black ends, optionally reversed.
 - **Retime**: change speed over a frame range with nearest, blend or motion (optical-flow) frames; no model download.
+  New 2026-12-10: optional `timewarp_curve` ("output:input" keys, e.g. `0:0,4:2,9:9`) retimes with a TimeWarp curve; frames before the first key hold; empty keeps the old output bit for bit.
 - **Grade** gained per-channel `*_rgba` values ("r g b a", "r,g,b,a" or one number); empty keeps the old behaviour.
 - **Color Correct** gained shadows / midtones / highlights rows (saturation, contrast, gamma, gain, offset) with `shadows_end` and `highlights_start`; defaults leave the output unchanged.
 - **Glow** threshold now goes up to 1000 for HDR plates (it was capped at 1.0, and values near 1 over-amplified the glow).
