@@ -133,12 +133,24 @@ function attach(node) {
   root.style.gap = "4px";
   root.style.width = "100%";
   root.style.height = "100%";
+  // D9 (L9.493): the panel must fit the slot it reserves. A fixed 16:9 stage made the content ~290 px tall in a
+  // 248 px slot; Nodes 2.0 (frontend 1.61) fixes the row height and centres the widget in it, so
+  // the panel spilled up over the probe rows and down over the status strip. The stage now takes the height that is
+  // left (flex), never more.
+  root.style.minHeight = "0";
+  root.style.overflow = "hidden";
+  root.style.boxSizing = "border-box";
+  // Nodes 2.0 sizes a DOM widget by its content inside a flex column (the row only centres it), so height:100%
+  // does not resolve there: the flex basis gives the panel exactly the slot it reserved. Classic ignores it (the
+  // element is not a flex item there) and sizes the element to the slot, where height:100% applies.
+  root.style.flex = `1 0 ${PANEL_MIN}px`;
 
   const bar = document.createElement("div");
   bar.style.display = "flex";
   bar.style.alignItems = "center";
   bar.style.gap = "4px";
   bar.style.flexWrap = "wrap";
+  bar.style.flex = "0 0 auto";
 
   const pills = pillBar(
     CHANNELS.map((c) => ({ value: c.key, label: c.label })),
@@ -187,12 +199,14 @@ function attach(node) {
   previewCanvas.style.maxHeight = "100%";
 
   const stageApi = stage({
-    aspect: 16 / 9,
     empty: {
       title: "Viewer",
       hint: "Run the graph to see the frame",
     },
   });
+
+  stageApi.el.style.flex = "1 1 0";
+  stageApi.el.style.minHeight = "0";
 
   const probeLine = statusLine();
   const frameLine = statusLine();
@@ -204,6 +218,9 @@ function attach(node) {
   strip.style.gap = "8px";
   strip.style.flexWrap = "wrap";
   strip.style.alignItems = "flex-start";
+  strip.style.flex = "0 0 auto";
+  // one reserved line, so a hover readout appearing does not shrink the stage under the cursor
+  strip.style.minHeight = "16px";
   strip.append(probeLine.el, frameLine.el);
 
   root.append(bar, stageApi.el, strip);
@@ -235,7 +252,7 @@ function attach(node) {
     if (st.dead) return;
     const viewport = stageApi.el.querySelector(".c2c-ui-stage__viewport");
     const cssW = Math.max(1, viewport?.clientWidth || node.size?.[0] - 40 || 300);
-    const cssH = PREVIEW_H;
+    const cssH = Math.max(1, viewport?.clientHeight || PREVIEW_H);
 
     if (!st.src) {
       stageApi.setEmpty({
