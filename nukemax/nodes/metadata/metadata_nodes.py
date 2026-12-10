@@ -180,7 +180,8 @@ class ShotMetadataNodeMEC:
         if not isinstance(data, dict):
             raise ValueError(f"{shot_json_path!r} did not contain a JSON object.")
         ctx = SC.build(data, resolution_preset, fps_preset, source=repr(shot_json_path))
-        fps = float(ctx["fps"]) if ctx.get("fps_source") == "preset" else (SC.rate(data, repr(shot_json_path))[0] or 24.0)
+        fps = float(ctx["fps"]) if ctx.get("fps_source") == "preset" else (
+            SC.rate(data, repr(shot_json_path))[0] if data.get("fps") else 24.0)   # text "0" stays 0.0, as before
         return (
             str(data.get("show", "")),
             str(data.get("shot", "")),
