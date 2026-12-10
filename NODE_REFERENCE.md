@@ -3565,6 +3565,7 @@ Hands rendered outputs to Nuke and Resolve: re-checks every written file against
 | `shot` | `STRING` | default `""` | — |
 | `artist` | `STRING` | default `""` | — |
 | `notes` | `STRING` | default `""`, multiline | — |
+| `shot_context` | `STRING` |  | Shot Metadata Reader (C2C) shot_context: fills any empty project/sequence/shot/artist/notes field and records the shot's resolution, fps, frame range and version in handoff.json. |
 
 **Outputs**
 
@@ -5179,6 +5180,13 @@ Read a shot.json descriptor; missing fields return empty defaults.
 |---|---|---|---|
 | `shot_json_path` | `STRING` | default `""` | Filesystem path to a shot.json descriptor file. |
 
+**Optional inputs**
+
+| Parameter | Type | Constraints | What it does |
+|---|---|---|---|
+| `resolution_preset` | choice: `from shot.json`, `HD 1920x1080`, `HD 1280x720`, `UHD 3840x2160`, `DCI 2K 2048x1080`, `DCI 2K Scope 2048x858`, `DCI 2K Flat 1998x1080`, `DCI 4K 4096x2160`, `PAL 720x576`, `NTSC 720x486`, `Square 1024x1024`, `Vertical HD 1080x1920` | default `"from shot.json"` | Shot resolution: the file's width/height (or resolution / format), or a preset that overrides it. |
+| `fps_preset` | choice: `from shot.json`, `23.976`, `24`, `25`, `29.97`, `30`, `48`, `50`, `59.94`, `60` | default `"from shot.json"` | Shot frame rate: the file's fps, or an exact preset (23.976 = 24000/1001) that overrides it, also on the fps output. |
+
 **Outputs**
 
 | # | Name | Type | What it is |
@@ -5190,6 +5198,11 @@ Read a shot.json descriptor; missing fields return empty defaults.
 | 4 | `frame_out` | `INT` | Last frame of the shot. |
 | 5 | `fps` | `FLOAT` | Frame rate of the shot. |
 | 6 | `raw_json` | `STRING` | Raw shot JSON re-serialized for downstream nodes. |
+| 7 | `project` | `STRING` | Project name (the file's project, else its show). |
+| 8 | `sequence` | `STRING` | Sequence name from the descriptor. |
+| 9 | `width` | `INT` | Shot width (preset or file; 0 = unknown). |
+| 10 | `height` | `INT` | Shot height (preset or file; 0 = unknown). |
+| 11 | `shot_context` | `STRING` | Normalised shot context JSON; connect to NukeMax Handoff shot_context. |
 
 
 ---

@@ -6,6 +6,7 @@ NukeMax Handoff fills its shot facts from it. No new node; no new socket type.
 from __future__ import annotations
 
 import json
+import re
 from fractions import Fraction
 
 SCHEMA = "nukemax.shot_context/1"
@@ -52,6 +53,16 @@ def _int(v, default=0) -> int:
         return default
 
 
+def _version(v):
+    """3, "3", "v003" or "comp_v012" -> the number; None when there is none (never a made-up 0)."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return int(v)
+    m = re.search(r"(\d+)\s*$", str(v or ""))
+    return int(m.group(1)) if m else None
+
+
 def _resolution(data: dict) -> tuple[int, int]:
     """width/height, or resolution "WxH" / [w, h], or format name of a preset; 0 = unknown."""
     w, h = _int(data.get("width")), _int(data.get("height"))
@@ -89,13 +100,14 @@ def build(data: dict, resolution_preset: str = FROM_FILE, fps_preset: str = FROM
     if fps_preset != FROM_FILE:
         fr = FPS_PRESETS[fps_preset]
         ctx["fps"], ctx["fps_rational"], ctx["fps_source"] = round(float(fr), 6), f"{fr.numerator}/{fr.denominator}", "preset"
-    elif data.get("fps") not in (None, ""):
+    elif data.get("fps") and float(data["fps"]) > 0:          # 0 / empty = unknown, not a rate
         ctx["fps"], ctx["fps_source"] = float(data["fps"]), "file"
     fi, fo = data.get("frame_in"), data.get("frame_out")
     if fi not in (None, "") and fo not in (None, ""):
         ctx["frame_in"], ctx["frame_out"] = _int(fi), _int(fo)
-    if data.get("version") not in (None, ""):
-        ctx["version"] = _int(data["version"])
+    ver = _version(data.get("version"))
+    if ver is not None:
+        ctx["version"] = ver
     return ctx
 
 

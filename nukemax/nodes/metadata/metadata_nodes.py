@@ -137,7 +137,13 @@ class ShotMetadataNodeMEC:
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
-        return hash_args_and_kwargs(**kwargs)
+        path = str(kwargs.get("shot_json_path") or "")       # an edited shot.json must be read again
+        try:
+            st = os.stat(path)
+            stamp = f"{st.st_mtime_ns}:{st.st_size}"
+        except (OSError, ValueError):
+            stamp = "missing"
+        return hash_args_and_kwargs(stamp, **kwargs)
 
     @classmethod
     def INPUT_TYPES(cls):

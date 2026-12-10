@@ -654,6 +654,10 @@ words, before anything is written.
   - `contact_sheet.png`: the first, middle and last frame of each output, read back from disk.
   - `ocio/`: a file-based OCIO config and its LUT folders, copied.
   - `README.txt`.
+- **Shot context (2026-12-10):** connect Shot Metadata Reader (C2C) `shot_context` to fill the empty shot facts from a
+  `shot.json` and record the shot's resolution, frame rate, frame range and version. Typed facts win. The reader has
+  `resolution_preset` (HD, UHD, DCI 2K / 4K, PAL, NTSC ...) and `fps_preset` (exact rates: 23.976 = 24000/1001). They
+  override the file; the default, "from shot.json", keeps it. Nothing is resized or retimed: these are recorded facts.
 - **Checked here:** the `.otio` loads in OpenTimelineIO 0.18. The `.nk` has been checked for structure, but not yet
   opened in Nuke.
 
