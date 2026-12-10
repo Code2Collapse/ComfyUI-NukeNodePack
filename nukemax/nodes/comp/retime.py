@@ -40,6 +40,53 @@ def retime_positions(n: int, speed: float, start: int, end: int, reverse: bool) 
     return pos
 
 
+def parse_timewarp_curve(text: str) -> list[tuple[float, float]]:
+    """Nuke TimeWarp lookup curve as text: 'out:src, out:src, ...' (output frame -> input frame), sorted by out.
+    Separators: comma, semicolon or newline. Empty text -> []."""
+    keys = []
+    for tok in str(text or "").replace(";", ",").replace(chr(10), ",").split(","):
+        tok = tok.strip()
+        if not tok:
+            continue
+        if ":" not in tok:
+            raise ValueError(f"TimeWarp curve: key {tok!r} is not 'output_frame:input_frame' (e.g. '0:0, 24:12').")
+        a, b = tok.split(":", 1)
+        try:
+            keys.append((float(a), float(b)))
+        except ValueError:
+            raise ValueError(f"TimeWarp curve: key {tok!r} has a non-number; write e.g. '0:0, 24:12'.") from None
+    keys.sort(key=lambda k: k[0])
+    for i in range(1, len(keys)):
+        if keys[i][0] == keys[i - 1][0]:
+            raise ValueError(f"TimeWarp curve: output frame {keys[i][0]:g} is keyed twice.")
+    return keys
+
+
+def timewarp_positions(n: int, keys: list[tuple[float, float]]) -> list[float]:
+    """Source position for output frames 0..last key (linear between keys, held before the first key)."""
+    if n < 1:
+        raise ValueError("Retime: the clip is empty.")
+    if not keys:
+        raise ValueError("TimeWarp curve: no keys.")
+    last = int(math.floor(keys[-1][0] + 1e-6))
+    if last < 0:
+        raise ValueError("TimeWarp curve: the last output frame must be 0 or more.")
+    pos = []
+    for t in range(last + 1):
+        if t <= keys[0][0]:
+            v = keys[0][1]
+        else:
+            v = keys[-1][1]
+            for (x0, y0), (x1, y1) in zip(keys, keys[1:]):
+                if x0 <= t <= x1:
+                    v = y0 + (y1 - y0) * (t - x0) / (x1 - x0)
+                    break
+        if not (0.0 <= v <= n - 1 + 1e-6):
+            raise ValueError(f"TimeWarp curve: output frame {t} maps to input {v:g}, outside the clip (0..{n - 1}).")
+        pos.append(min(max(v, 0.0), float(n - 1)))
+    return pos
+
+
 def _flow_pair(a_lum: torch.Tensor, b_lum: torch.Tensor):
     """(1,1,H,W) luminance pair -> (fwd a->b, bwd b->a), each (1,2,H,W) in pixels. OpenCV Farneback when cv2 is
     importable, else the pack's pure-torch LK (same choice as Compute Optical Flow 'auto')."""
@@ -118,9 +165,14 @@ class Retime:
             "reverse": ("BOOLEAN", {"default": False, "tooltip": "Play the range backwards."}),
         }, "optional": {
             "mask": ("MASK", {"tooltip": "Optional mask clip, retimed with the same mapping (1 frame or as many as the image)."}),
+            "timewarp_curve": ("STRING", {"default": "", "multiline": False,
+                               "tooltip": "Optional Nuke TimeWarp curve 'output_frame:input_frame, ...' (e.g. "
+                                          "'0:0, 24:12, 48:48' = slow then catch up). Linear between keys, fractional "
+                                          "input frames use 'mode'. When set, speed / input range / reverse are "
+                                          "ignored. Empty = normal Retime."}),
         }}
 
-    def execute(self, image, speed, mode, input_start, input_end, reverse, mask=None):
+    def execute(self, image, speed, mode, input_start, input_end, reverse, mask=None, timewarp_curve=""):
         require_image_bhwc(image)
         if mode not in _MODES:
             raise ValueError(f"Retime: mode must be one of {', '.join(_MODES)}, got {mode!r}.")
@@ -134,7 +186,11 @@ class Retime:
                 raise ValueError(f"Retime: mask is {tuple(mask.shape)} but the image clip is {n}x{h}x{w} "
                                  "(frames x height x width). Give it 1 frame or the same frames and size.")
             mask = mask.to(image.device)
-        pos = retime_positions(n, float(speed), int(input_start), int(input_end), bool(reverse))
+        tw_keys = parse_timewarp_curve(timewarp_curve)
+        if tw_keys:
+            pos = timewarp_positions(n, tw_keys)
+        else:
+            pos = retime_positions(n, float(speed), int(input_start), int(input_end), bool(reverse))
         outs, mouts = [], []
         method = "none"
         pair_key, pair = None, None                  # only the current neighbour pair's flow is kept
@@ -176,6 +232,9 @@ class Retime:
         info = (f"Retime: {n} input frames, range {pos[0] if reverse else min(pos):g}..{max(pos):g}"
                 f"{' reversed' if reverse else ''}, speed {float(speed):g} -> {out.shape[0]} output frames, "
                 f"mode {mode}.")
+        if tw_keys:
+            info = (f"Retime (TimeWarp curve, {len(tw_keys)} keys): {n} input frames -> {out.shape[0]} output "
+                    f"frames, input {min(pos):g}..{max(pos):g}, mode {mode}; speed/range/reverse ignored.")
         if mode == "motion":
             info += (f" Flow: {method} (built-in, no model download)." if method != "none"
                      else " No in-between frames were needed, so no flow was computed.")
