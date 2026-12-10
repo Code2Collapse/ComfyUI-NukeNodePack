@@ -173,17 +173,20 @@ class ShotMetadataNodeMEC:
         if not shot_json_path or not os.path.isfile(shot_json_path):
             raise FileNotFoundError(f"shot json not found: {shot_json_path!r}")
         with open(shot_json_path, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
+            try:
+                data = json.load(fh)
+            except ValueError as exc:                        # broken / empty JSON, or not UTF-8 text
+                raise ValueError(f"{shot_json_path!r} is not valid JSON: {exc}") from exc
         if not isinstance(data, dict):
             raise ValueError(f"{shot_json_path!r} did not contain a JSON object.")
-        ctx = SC.build(data, resolution_preset, fps_preset)
-        fps = float(ctx["fps"]) if ctx.get("fps_source") == "preset" else float(data.get("fps", 24.0) or 24.0)
+        ctx = SC.build(data, resolution_preset, fps_preset, source=repr(shot_json_path))
+        fps = float(ctx["fps"]) if ctx.get("fps_source") == "preset" else (SC.rate(data, repr(shot_json_path))[0] or 24.0)
         return (
             str(data.get("show", "")),
             str(data.get("shot", "")),
             str(data.get("task", "")),
-            int(data.get("frame_in", 0) or 0),
-            int(data.get("frame_out", 0) or 0),
+            SC.whole(data, "frame_in", repr(shot_json_path)),
+            SC.whole(data, "frame_out", repr(shot_json_path)),
             fps,
             json.dumps(data, indent=2),
             ctx.get("project", ""),

@@ -658,6 +658,8 @@ words, before anything is written.
   `shot.json` and record the shot's resolution, frame rate, frame range and version. Typed facts win. The reader has
   `resolution_preset` (HD, UHD, DCI 2K / 4K, PAL, NTSC ...) and `fps_preset` (exact rates: 23.976 = 24000/1001). They
   override the file; the default, "from shot.json", keeps it. Nothing is resized or retimed: these are recorded facts.
+  An unreadable `fps` or frame number stops with the field and the file named; an unreadable size or version is left
+  out, logged, and listed under `warnings` in the shot context. `fps` may also be written as `"24000/1001"`.
 - **Checked here:** the `.otio` loads in OpenTimelineIO 0.18. The `.nk` has been checked for structure, but not yet
   opened in Nuke.
 
