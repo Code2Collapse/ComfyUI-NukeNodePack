@@ -14,6 +14,7 @@ from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
 
 _MODES = ("nearest", "blend", "motion")
+_TW_MAX_FRAMES = 100_000   # a mistyped last key must not ask for millions of frames
 _LUMA = (0.2126, 0.7152, 0.0722)
 
 
@@ -55,6 +56,8 @@ def parse_timewarp_curve(text: str) -> list[tuple[float, float]]:
             keys.append((float(a), float(b)))
         except ValueError:
             raise ValueError(f"TimeWarp curve: key {tok!r} has a non-number; write e.g. '0:0, 24:12'.") from None
+        if not all(math.isfinite(v) for v in keys[-1]):
+            raise ValueError(f"TimeWarp curve: key {tok!r} must use finite numbers; write e.g. '0:0, 24:12'.")
     keys.sort(key=lambda k: k[0])
     for i in range(1, len(keys)):
         if keys[i][0] == keys[i - 1][0]:
@@ -71,6 +74,9 @@ def timewarp_positions(n: int, keys: list[tuple[float, float]]) -> list[float]:
     last = int(math.floor(keys[-1][0] + 1e-6))
     if last < 0:
         raise ValueError("TimeWarp curve: the last output frame must be 0 or more.")
+    if last >= _TW_MAX_FRAMES:
+        raise ValueError(f"TimeWarp curve: the last key asks for {last + 1} output frames; the limit is "
+                         f"{_TW_MAX_FRAMES}. Check the output frame of the last key.")
     pos = []
     for t in range(last + 1):
         if t <= keys[0][0]:
