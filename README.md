@@ -411,6 +411,11 @@ Saved workflows with the old LUT Apply (C2C) (`LUTApplyMEC`) load as NukeMax LUT
 
 `example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).
 
+## Fix 2026-12-10: settings read fresh, video tags that are not UTF-8
+
+- C2C settings: two quick saves of the settings file that carry the same file time are both picked up, instead of the first one sticking.
+- Video reading: a file whose title or other tags are not UTF-8 loads instead of failing, also with PyAV 19. ProRes colour tags are kept on PyAV 19.
+
 ## License
 
 GPL-3.0 (see `LICENSE`).
