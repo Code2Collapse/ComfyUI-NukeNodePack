@@ -14,6 +14,7 @@ import torch
 from ...utils.resilience import resilient
 from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
+from ...core import shot_context as SC
 
 logger = logging.getLogger("MEC.Metadata")
 
@@ -142,30 +143,48 @@ class ShotMetadataNodeMEC:
     def INPUT_TYPES(cls):
         return {
             "required": {"shot_json_path": ("STRING", {"default": "", "tooltip": "Filesystem path to a shot.json descriptor file."})},
+            "optional": {
+                "resolution_preset": (SC.RESOLUTION_CHOICES, {"default": SC.FROM_FILE, "tooltip": "Shot resolution: "
+                                      "the file's width/height (or resolution / format), or a preset that overrides it."}),
+                "fps_preset": (SC.FPS_CHOICES, {"default": SC.FROM_FILE, "tooltip": "Shot frame rate: the file's fps, "
+                               "or an exact preset (23.976 = 24000/1001) that overrides it, also on the fps output."}),
+            },
         }
 
-    RETURN_TYPES = ("STRING", "STRING", "STRING", "INT", "INT", "FLOAT", "STRING")
-    RETURN_NAMES = ("show", "shot", "task", "frame_in", "frame_out", "fps", "raw_json")
-    OUTPUT_TOOLTIPS = ("Show name from the descriptor.", "Shot name from the descriptor.", "Task name from the descriptor.", "First frame of the shot.", "Last frame of the shot.", "Frame rate of the shot.", "Raw shot JSON re-serialized for downstream nodes.")
+    RETURN_TYPES = ("STRING", "STRING", "STRING", "INT", "INT", "FLOAT", "STRING", "STRING", "STRING", "INT", "INT",
+                    "STRING")
+    RETURN_NAMES = ("show", "shot", "task", "frame_in", "frame_out", "fps", "raw_json", "project", "sequence", "width",
+                    "height", "shot_context")
+    OUTPUT_TOOLTIPS = ("Show name from the descriptor.", "Shot name from the descriptor.", "Task name from the descriptor.", "First frame of the shot.", "Last frame of the shot.", "Frame rate of the shot.", "Raw shot JSON re-serialized for downstream nodes.",
+                       "Project name (the file's project, else its show).", "Sequence name from the descriptor.",
+                       "Shot width (preset or file; 0 = unknown).", "Shot height (preset or file; 0 = unknown).",
+                       "Normalised shot context JSON; connect to NukeMax Handoff shot_context.")
     FUNCTION = "read"
     CATEGORY = "C2C/Metadata"
     DESCRIPTION = "Read a shot.json descriptor; missing fields return empty defaults."
 
-    def read(self, shot_json_path: str):
+    def read(self, shot_json_path: str, resolution_preset: str = SC.FROM_FILE, fps_preset: str = SC.FROM_FILE):
         if not shot_json_path or not os.path.isfile(shot_json_path):
             raise FileNotFoundError(f"shot json not found: {shot_json_path!r}")
         with open(shot_json_path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
         if not isinstance(data, dict):
             raise ValueError(f"{shot_json_path!r} did not contain a JSON object.")
+        ctx = SC.build(data, resolution_preset, fps_preset)
+        fps = float(ctx["fps"]) if ctx.get("fps_source") == "preset" else float(data.get("fps", 24.0) or 24.0)
         return (
             str(data.get("show", "")),
             str(data.get("shot", "")),
             str(data.get("task", "")),
             int(data.get("frame_in", 0) or 0),
             int(data.get("frame_out", 0) or 0),
-            float(data.get("fps", 24.0) or 24.0),
+            fps,
             json.dumps(data, indent=2),
+            ctx.get("project", ""),
+            ctx.get("sequence", ""),
+            int(ctx.get("width", 0)),
+            int(ctx.get("height", 0)),
+            json.dumps(ctx, indent=2),
         )
 
 

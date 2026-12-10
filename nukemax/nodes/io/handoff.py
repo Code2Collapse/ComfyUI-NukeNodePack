@@ -283,14 +283,19 @@ class NukeMax_Handoff:
                 "project": ("STRING", {"default": "", "tooltip": "Optional project name recorded in handoff.json shot metadata."}), "sequence": ("STRING", {"default": "", "tooltip": "Optional sequence identifier recorded in handoff.json shot metadata."}),
                 "shot": ("STRING", {"default": "", "tooltip": "Optional shot identifier recorded in handoff.json shot metadata."}), "artist": ("STRING", {"default": "", "tooltip": "Optional artist name recorded in handoff.json shot metadata."}),
                 "notes": ("STRING", {"default": "", "multiline": True, "tooltip": "Optional production notes recorded in handoff.json shot metadata."}),
+                "shot_context": ("STRING", {"forceInput": True, "tooltip": "Shot Metadata Reader (C2C) shot_context: "
+                                            "fills any empty project/sequence/shot/artist/notes field and records the "
+                                            "shot's resolution, fps, frame range and version in handoff.json."}),
             },
         }
 
     def execute(self, manifest, name="shot", output_dir=DEFAULT_DIR, versioning=VERSIONING[0], overwrite=False,
                 nuke_script=True, otio_timeline=True, contact_sheet=True, copy_ocio_config=True, manifest_2=None,
                 manifest_3=None, manifest_4=None, ocio_config=None, project="", sequence="", shot="", artist="",
-                notes=""):
+                notes="", shot_context=None):
         from ..ocio import config_manager as CM
+        from ...core import shot_context as SC
+        ctx = SC.parse(shot_context)
         slots = [("manifest", manifest), ("manifest_2", manifest_2), ("manifest_3", manifest_3),
                  ("manifest_4", manifest_4)]
         mans = [(slot, read_manifest(t, slot)) for slot, t in slots if t]
@@ -341,8 +346,8 @@ class NukeMax_Handoff:
             copied = _copy_ocio(cfg.get("path", ""), os.path.join(target.work_dir, "ocio")) \
                 if copy_ocio_config else []
             doc = {"schema": SCHEMA, "created_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-                   "shot": {k: v for k, v in (("project", project), ("sequence", sequence), ("shot", shot),
-                                              ("artist", artist), ("notes", notes)) if str(v or "").strip()},
+                   "shot": _shot_facts(ctx, project=project, sequence=sequence, shot=shot, artist=artist,
+                                       notes=notes),
                    "outputs": outs, "ocio": cfg | ({"copied": ["ocio/" + c for c in copied]} if copied else {}),
                    "package": {"directory": SW.display_path(target.final_dir), "version": target.version or None,
                                "files": files_for + (["ocio/"] if copied else [])},
@@ -360,6 +365,20 @@ class NukeMax_Handoff:
         return {"ui": {"text": ["\n".join(lines)]},
                 "result": (json.dumps(doc, indent=2), SW.display_path(target.final_dir),
                            SW.display_path(target.final(f"{stem_name}.nk")) if nuke_script else "")}
+
+
+def _shot_facts(ctx: dict, **typed) -> dict:
+    """Typed widgets win; an empty one is filled from the shot context. Without a context: exactly as before."""
+    out = {k: v for k, v in typed.items() if str(v or "").strip()}
+    if not ctx:
+        return out
+    for k in typed:
+        if k not in out and str(ctx.get(k) or "").strip():
+            out[k] = ctx[k]
+    for k in ("task", "width", "height", "fps", "fps_rational", "frame_in", "frame_out", "version"):
+        if k in ctx:
+            out[k] = ctx[k]
+    return out
 
 
 nuke_script_fn = nuke_script
