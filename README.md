@@ -714,3 +714,7 @@ still overrides both when it is set. The setting works without CustomNodePacks i
 ## Bug fix (2026-12-12, L9.517)
 
 - NkScript Serialize reads the JSON written by NkScript Parse (it stopped with KeyError 'id'), so Parse -> Serialize round-trips. The serializer's own shape (nodes with id, links) works as before.
+
+## Bug fix (2026-12-12, L9.520)
+
+- Audio Load & Analyze: a path to a file that does not exist no longer throws an error in the browser. The waveform panel says "No preview: file not found on the server" (or that the file cannot be decoded). Real audio files preview as before.

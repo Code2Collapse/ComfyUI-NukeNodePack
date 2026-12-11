@@ -51,6 +51,7 @@ function createWaveformWidget(node) {
   const state = {
     path: "",
     loaded: false,
+    error: "",
     bpm: null,
     duration: 0,
     bars: new Array(96).fill(0),
@@ -83,33 +84,57 @@ function createWaveformWidget(node) {
   function loadPreview() {
     if (!pathWidget?.value || pathWidget.value === state.path) return;
     state.path = pathWidget.value;
-    try {
-      const url = `/view?filename=${encodeURIComponent(state.path)}`;
-      fetch(url).then((r) => r.arrayBuffer()).then((buf) => {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        const ctx = new Ctx();
-        ctx.decodeAudioData(buf, (decoded) => {
-          if (state.dead) return;
-          const ch0 = decoded.getChannelData(0);
-          const N = state.bars.length;
-          const step = Math.max(1, (ch0.length / N) | 0);
-          for (let i = 0; i < N; i++) {
-            let peak = 0;
-            const start = i * step;
-            const end = Math.min(ch0.length, start + step);
-            for (let j = start; j < end; j++) {
-              const v = Math.abs(ch0[j]);
-              if (v > peak) peak = v;
-            }
-            state.bars[i] = peak;
-          }
-          state.duration = decoded.duration;
-          state.loaded = true;
-          repaint();
-        }, () => { state.loaded = false; repaint(); });
-      }).catch(() => { state.loaded = false; repaint(); });
-    } catch (_e) { /* preview is best-effort */ }
+    state.error = "";
+    const wanted = state.path;
+    const fail = (msg) => {
+      if (state.dead || state.path !== wanted) return;
+      state.loaded = false;
+      state.error = msg;
+      repaint();
+    };
+    // Best-effort preview: every failure (missing file, bad reply, undecodable
+    // audio) becomes a message on the node, never an uncaught page error.
+    (async () => {
+      const r = await fetch(`/view?filename=${encodeURIComponent(wanted)}`);
+      if (!r.ok) {
+        return fail(r.status === 404
+          ? "file not found on the server"
+          : `server could not send the file (HTTP ${r.status})`);
+      }
+      const buf = await r.arrayBuffer();
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return fail("this browser cannot decode audio");
+      const ctx = new Ctx();
+      let decoded;
+      try {
+        decoded = await new Promise((res, rej) => {
+          const p = ctx.decodeAudioData(buf, res, rej);
+          if (p && typeof p.catch === "function") p.catch(rej);
+        });
+      } catch (_e) {
+        return fail("file is not audio the browser can decode");
+      } finally {
+        try { ctx.close?.()?.catch?.(() => {}); } catch (_e) { /* ignore */ }
+      }
+      if (state.dead || state.path !== wanted) return;
+      const ch0 = decoded.getChannelData(0);
+      const N = state.bars.length;
+      const step = Math.max(1, (ch0.length / N) | 0);
+      for (let i = 0; i < N; i++) {
+        let peak = 0;
+        const start = i * step;
+        const end = Math.min(ch0.length, start + step);
+        for (let j = start; j < end; j++) {
+          const v = Math.abs(ch0[j]);
+          if (v > peak) peak = v;
+        }
+        state.bars[i] = peak;
+      }
+      state.duration = decoded.duration;
+      state.loaded = true;
+      state.error = "";
+      repaint();
+    })().catch(() => fail("preview could not be loaded"));
   }
 
   function formatReadout() {
@@ -163,9 +188,11 @@ function createWaveformWidget(node) {
       ctx.fillText("Audio waveform preview", w / 2, height / 2 - 8);
       ctx.fillStyle = t.dim;
       ctx.font = "11px system-ui,sans-serif";
-      const hint = state.path
-        ? "preview unavailable (server-side load only)"
-        : "set the path field to preview the waveform";
+      const hint = !state.path
+        ? "set the path field to preview the waveform"
+        : state.error
+          ? `No preview: ${state.error}`
+          : "loading preview...";
       ctx.fillText(hint, w / 2, height / 2 + 12);
       ctx.textAlign = "left";
       ctx.textBaseline = "alphabetic";
