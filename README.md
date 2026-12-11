@@ -710,3 +710,7 @@ still overrides both when it is set. The setting works without CustomNodePacks i
 ## Shared C2C interface files synced (2026-12-12)
 
 - Nodes 2.0: C2C panels fill their row, a new node keeps the height it is shown with, and the ? help button sits in the node header instead of over the first control (shared files match ComfyUI-CustomNodePacks, L9.516). Saved workflows are unchanged.
+
+## Bug fix (2026-12-12, L9.517)
+
+- NkScript Serialize reads the JSON written by NkScript Parse (it stopped with KeyError 'id'), so Parse -> Serialize round-trips. The serializer's own shape (nodes with id, links) works as before.

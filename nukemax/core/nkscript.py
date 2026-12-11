@@ -347,4 +347,31 @@ def serialize_from_json(data: str) -> str:
     except json.JSONDecodeError as exc:
         raise ValueError(f"NK script: the node graph is not valid JSON ({exc.msg} at line {exc.lineno}, "
                          f"column {exc.colno}).") from exc
-    return serialize(obj.get("nodes", []), [tuple(x) for x in obj.get("links", [])])
+    nodes, links = _normalize_graph(obj)
+    return serialize(nodes, links)
+
+
+def _normalize_graph(obj: dict) -> tuple[list[dict], list[tuple]]:
+    """Accept both shapes: the serializer's own (nodes with id + widgets, links as [src, src_slot, dst, dst_slot])
+    and the parser's (parse_to_json: nodes keyed by name, knobs, inputs [{slot, src: name}], no links)."""
+    nodes: list[dict] = []
+    links = [tuple(x) for x in obj.get("links", []) or []]
+    have_links = bool(links)
+    for i, n in enumerate(obj.get("nodes", []) or []):
+        if not isinstance(n, dict):
+            raise ValueError(f"NK script: node {i} is not an object.")
+        n = dict(n)
+        if "class_type" not in n:
+            raise ValueError(f"NK script: node {i} has no class_type.")
+        n.setdefault("name", f"{n['class_type']}{i + 1}")
+        n.setdefault("id", i + 1)
+        if "widgets" not in n and isinstance(n.get("knobs"), dict):
+            n["widgets"] = n["knobs"]
+        nodes.append(n)
+    if not have_links:   # parser shape: inputs name their source node
+        by_name = {n["name"]: n["id"] for n in nodes}
+        for n in nodes:
+            for inp in n.get("inputs") or []:
+                if isinstance(inp, dict) and inp.get("src") in by_name:
+                    links.append((by_name[inp["src"]], 0, n["id"], int(inp.get("slot", 0))))
+    return nodes, links
