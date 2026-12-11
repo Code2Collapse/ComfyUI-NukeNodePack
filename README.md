@@ -706,3 +706,7 @@ label, so screen readers announce them by name. Typing 0 into a number box whose
 The largest file **Read EXR Pro** and **Read** accept for upload is now a setting: *Settings > C2C > NukeMax > Upload*
 (EXR: 4096 MB, other media: 16384 MB, the same limits as before). The `NUKEMAX_UPLOAD_MAX_MB` environment variable
 still overrides both when it is set. The setting works without CustomNodePacks installed.
+
+## Shared C2C interface files synced (2026-12-12)
+
+- Nodes 2.0: C2C panels fill their row, a new node keeps the height it is shown with, and the ? help button sits in the node header instead of over the first control (shared files match ComfyUI-CustomNodePacks, L9.516). Saved workflows are unchanged.
