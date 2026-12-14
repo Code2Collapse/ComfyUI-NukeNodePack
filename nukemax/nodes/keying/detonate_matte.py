@@ -122,6 +122,76 @@ def _read_crypto_exr(path: str):
         inp.close()
 
 
+def _crypto_select_names(patterns: List[str], manifest: Dict[str, float]) -> List[str]:
+    """L9.81 s3: fnmatch patterns in order; '-pattern' removes matches. Case-sensitive like Nuke."""
+    import fnmatch
+    chosen: List[str] = []
+    for pat in patterns:
+        neg = pat.startswith("-")
+        pat = pat[1:].strip() if neg else pat
+        if not pat:
+            continue
+        hits = [n for n in manifest if fnmatch.fnmatchcase(n, pat)]
+        if not hits:
+            log.warning("Cryptomatte: '%s' matches no name in the manifest; skipped", pat)
+        if neg:
+            chosen = [n for n in chosen if n not in hits]
+        else:
+            chosen += [n for n in sorted(hits) if n not in chosen]
+    return chosen
+
+
+def _crypto_parse_points(text: str, w: int, h: int) -> List[Tuple[int, int]]:
+    pts: List[Tuple[int, int]] = []
+    for chunk in re.split(r"[;\n]+", text or ""):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        parts = [p for p in re.split(r"[,\s]+", chunk) if p]
+        try:
+            if len(parts) != 2:
+                raise ValueError
+            x, y = (float(parts[0]), float(parts[1]))
+            if not (np.isfinite(x) and np.isfinite(y)):
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"Cryptomatte: pick point {chunk!r} is not 'x,y'. Use pixel numbers like '120,64; 300,200'.")
+        xi, yi = int(round(x)), int(round(y))
+        if not (0 <= xi < w and 0 <= yi < h):
+            raise ValueError(f"Cryptomatte: pick point ({xi},{yi}) is outside the {w}x{h} image.")
+        pts.append((xi, yi))
+    return pts
+
+
+def _crypto_pick_ids(pixels: np.ndarray, channel_names: List[str], crypto_layers: List[str],
+                     manifest: Dict[str, float], points: List[Tuple[int, int]]) -> set:
+    """For each point, the manifest id with the largest summed coverage over all ranks."""
+    ch_idx = {name: idx for idx, name in enumerate(channel_names)}
+    known = list(manifest.values())
+    out = set()
+    for (x, y) in points:
+        cov: Dict[float, float] = {}
+        for prefix in crypto_layers:
+            names = [f"{prefix}.{c}" for c in "RGBA"]
+            if not all(n in ch_idx for n in names):
+                continue
+            r, g, b, a = (float(pixels[y, x, ch_idx[n]]) for n in names)
+            for idv, c in ((r, g), (b, a)):
+                if c > 0.0:
+                    cov[idv] = cov.get(idv, 0.0) + c
+        best = None
+        for idv, c in sorted(cov.items(), key=lambda kv: -kv[1]):
+            match = next((k for k in known if abs(k - idv) < 1e-6), None)
+            if match is not None:
+                best = match
+                break
+        if best is None:
+            log.warning("Cryptomatte: nothing from the manifest at pick point (%d,%d)", x, y)
+        else:
+            out.add(best)
+    return out
+
+
 @resilient
 class Cryptomatte:
     DESCRIPTION = ("Pull an ID matte for named objects/materials out of a Cryptomatte EXR "
@@ -146,9 +216,17 @@ class Cryptomatte:
                                   {"default": "CryptoObject", "tooltip": "Which Cryptomatte layer to read."}),
             "matte_list": ("STRING", {"default": "", "multiline": True,
                                       "tooltip": "Comma-separated names to keep, e.g. 'sphere_001, cube_002'."}),
+        }, "optional": {
+            # L9.81 s3 (appended; defaults keep the old result bit-identical)
+            "wildcards": ("BOOLEAN", {"default": False,
+                                      "tooltip": "On: names in matte_list may use * ? [abc] (e.g. 'tree_*'), and a name "
+                                                 "starting with '-' removes matching names again (e.g. '*, -ground')."}),
+            "pick_points": ("STRING", {"default": "",
+                                       "tooltip": "Picker: pixel positions 'x,y; x,y' (0,0 = top-left). The object with the "
+                                                  "most coverage at each point is added to the matte. Empty = off."}),
         }}
 
-    def execute(self, exr_path, cryptomatte_layer="CryptoObject", matte_list=""):
+    def execute(self, exr_path, cryptomatte_layer="CryptoObject", matte_list="", wildcards=False, pick_points=""):
         path = (exr_path or "").strip().strip('"')
         if not path or not os.path.isfile(path):
             raise FileNotFoundError(f"Cryptomatte: no EXR file at {path!r}. Enter the full path of the file.")
@@ -160,10 +238,15 @@ class Cryptomatte:
         if not layers:
             raise ValueError(f"Cryptomatte: no '{cryptomatte_layer}NN.R/G/B/A' channels in this EXR.")
         names = [n.strip() for n in (matte_list or "").split(",") if n.strip()]
-        ids = {manifest[n] for n in names if n in manifest}
-        for n in names:
-            if n not in manifest:
-                log.warning("Cryptomatte: '%s' is not in the manifest; skipped", n)
+        if wildcards:
+            ids = {manifest[n] for n in _crypto_select_names(names, manifest)}
+        else:
+            ids = {manifest[n] for n in names if n in manifest}
+            for n in names:
+                if n not in manifest:
+                    log.warning("Cryptomatte: '%s' is not in the manifest; skipped", n)
+        if (pick_points or "").strip():
+            ids |= _crypto_pick_ids(pixels, channels, layers, manifest, _crypto_parse_points(pick_points, w, h))
         cov = (_det_extract_coverage(pixels, channels, layers, ids, w, h) if ids
                else np.zeros((h, w), dtype=np.float32))
         m = torch.from_numpy(cov.astype(np.float32)).unsqueeze(0)
