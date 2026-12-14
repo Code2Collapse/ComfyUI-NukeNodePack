@@ -407,6 +407,17 @@ Saved workflows with the old LUT Apply (C2C) (`LUTApplyMEC`) load as NukeMax LUT
 
 `info_json` from these paths also lists each frame's 2x3 correction matrix. With the defaults (frame 0, all three on) the output is unchanged.
 
+## Video load, HDR blend and writer fixes (2026-12-14, L9.111)
+
+- **Video Sequence Load**: in `range` mode only the requested frames are converted to float (decoding stops after
+  `last_frame`), so a short range of a long or 4K clip no longer holds the whole clip in RAM. An empty range now
+  gives a clear message (first_frame past the end, or last_frame before first_frame) instead of a raw numpy error,
+  the reported `last_frame` is clamped to the frames really loaded, Stop is honoured while decoding, and the file is
+  closed even when decoding fails. Valid ranges return the same frames as before.
+- **HDR Exposure Blend**: Laplacian Pyramid accepts RGBA brackets; brackets with different channel counts get a
+  clear error; Stop is honoured per frame (also in the HDR scope).
+- **ProRes Save** closes the .mov on an encode error; **EXR Sequence Save** honours Stop per frame.
+
 ## Example workflow
 
 `example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).

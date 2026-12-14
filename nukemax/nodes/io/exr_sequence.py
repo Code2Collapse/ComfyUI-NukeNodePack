@@ -436,6 +436,7 @@ class EXRSequenceSave:
         if colorspace_in_filename and ocio_output_colorspace.strip():
             cs_tag = "_" + ocio_output_colorspace.strip().lower().replace(" ", "_")[:24]
         for b in range(image.shape[0]):
+            _c2c_check_interrupt()  # L9.111 Stop-button check per frame
             n = start_frame + b
             base = re.sub(r"%0(\d+)d", lambda m: f"{n:0{int(m.group(1))}d}", filename)
             if cs_tag and cs_tag not in base:
@@ -590,22 +591,24 @@ class ProResSave:
         src_fmt = "rgba64le" if has_alpha else "rgb48le"
         pix_fmt = "yuva444p10le" if is_4444 else "yuv422p10le"
         container = av.open(path, mode="w", format="mov")
-        stream = container.add_stream("prores_ks", rate=_exact_rate(fps))
-        stream.width, stream.height, stream.pix_fmt = W, H, pix_fmt
-        stream.options = {"profile": str(profile)}
-        _tag_bt709(stream)
-        for i in range(B):
-            _c2c_check_interrupt()  # L9.525 Stop-button check per iteration
-            f16 = (t[i].cpu().float().numpy() * 65535.0).clip(0, 65535).astype(np.uint16)
-            arr = f16 if has_alpha else f16[:, :, :3]
-            frame = av.VideoFrame.from_ndarray(arr, format=src_fmt).reformat(
-                format=pix_fmt, dst_colorspace=1, dst_color_range=1)
-            frame.pts = i
-            for pkt in stream.encode(frame):
+        try:  # L9.111: an encode error left the .mov open (locked on Windows)
+            stream = container.add_stream("prores_ks", rate=_exact_rate(fps))
+            stream.width, stream.height, stream.pix_fmt = W, H, pix_fmt
+            stream.options = {"profile": str(profile)}
+            _tag_bt709(stream)
+            for i in range(B):
+                _c2c_check_interrupt()  # L9.525 Stop-button check per iteration
+                f16 = (t[i].cpu().float().numpy() * 65535.0).clip(0, 65535).astype(np.uint16)
+                arr = f16 if has_alpha else f16[:, :, :3]
+                frame = av.VideoFrame.from_ndarray(arr, format=src_fmt).reformat(
+                    format=pix_fmt, dst_colorspace=1, dst_color_range=1)
+                frame.pts = i
+                for pkt in stream.encode(frame):
+                    container.mux(pkt)
+            for pkt in stream.encode():
                 container.mux(pkt)
-        for pkt in stream.encode():
-            container.mux(pkt)
-        container.close()
+        finally:
+            container.close()
 
     @staticmethod
     def _write_mp4(t: torch.Tensor, path: str, fps: float):

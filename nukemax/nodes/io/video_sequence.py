@@ -11,6 +11,7 @@ import torch
 from ...utils.resilience import resilient
 from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
+from ..._interrupt_check import check as _c2c_check_interrupt
 from ...utils.ocio_convert import apply_colorspace_convert
 
 
@@ -75,21 +76,39 @@ class NukeMax_VideoSequenceLoad:
         if not os.path.isfile(path):
             raise FileNotFoundError(f"Video file not found: {path!r}")
 
-        container = av.open(path)
-        stream = container.streams.video[0]
+        # L9.111: the range is applied DURING decode (frames outside it are never converted to float32, and
+        # decoding stops after last_frame), the loop honours Stop, and the container is closed on any error.
+        use_range = frame_mode == "range"
+        lo, hi = int(first_frame), int(last_frame)
         frames_np = []
-        for frame in container.decode(stream):
-            arr = frame.to_ndarray(format="rgb24").astype(np.float32) / 255.0
-            frames_np.append(arr)
-        container.close()
+        total = 0
+        container = av.open(path)
+        try:
+            stream = container.streams.video[0]
+            for idx, frame in enumerate(container.decode(stream)):
+                _c2c_check_interrupt()
+                total = idx + 1
+                if use_range and idx > hi:
+                    break
+                if use_range and idx < lo:
+                    continue
+                arr = frame.to_ndarray(format="rgb24").astype(np.float32) / 255.0
+                frames_np.append(arr)
+        finally:
+            container.close()
 
-        if not frames_np:
+        if total == 0:
             raise RuntimeError(f"VideoSequenceLoad: no frames decoded from {path!r}")
 
-        if frame_mode == "range":
-            frames_np = frames_np[int(first_frame): int(last_frame) + 1]
-            first_idx = int(first_frame)
-            last_idx = int(last_frame)
+        if use_range:
+            if not frames_np:
+                if hi < lo:
+                    raise ValueError(f"VideoSequenceLoad: last_frame ({hi}) is before first_frame ({lo}); "
+                                     f"set last_frame >= first_frame.")
+                raise ValueError(f"VideoSequenceLoad: first_frame ({lo}) is past the end of the clip "
+                                 f"({total} frames, last index {total - 1}); lower first_frame.")
+            first_idx = lo
+            last_idx = lo + len(frames_np) - 1  # clamped to the frames really loaded
         else:
             first_idx = 0
             last_idx = len(frames_np) - 1

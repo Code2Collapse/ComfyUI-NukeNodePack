@@ -26,6 +26,7 @@ import torch
 
 from ..._is_changed_util import hash_args_and_kwargs
 from ..._tensor_util import require_image_bhwc
+from ..._interrupt_check import check as _c2c_check_interrupt
 from ...utils.hdr_linear import (
     LUMA_AP1,
     LUMA_REC2020,
@@ -485,6 +486,7 @@ class HDRHistogram:
         eps = 1e-10
         min_positive, n_low, n_high = float("inf"), 0, 0
         for _i in range(frame_count):
+            _c2c_check_interrupt()  # L9.111 Stop-button check per frame
             f = _frame_np(_i)
             min_val = min(min_val, float(f.min()))
             max_val = max(max_val, float(f.max()))
@@ -625,7 +627,9 @@ def _laplacian_pyramid_blend(low_exp: np.ndarray, high_exp: np.ndarray, levels: 
     l_high = build_laplacian_pyramid(g_high)
     lum = rec709_luminance(low_exp)
     mask = (lum > 0.5).astype(np.float32)
-    mask_pyr = build_gaussian_pyramid(mask[..., np.newaxis].repeat(3, axis=-1), levels)
+    # L9.111: the mask pyramid was always 3-channel, so RGBA brackets failed with a raw broadcast error
+    nch = int(low_exp.shape[-1]) if low_exp.ndim == 3 else 3
+    mask_pyr = build_gaussian_pyramid(mask[..., np.newaxis].repeat(nch, axis=-1), levels)
     blended = []
     for l_l, l_h, m in zip(l_low, l_high, mask_pyr):
         blended.append(l_l * m + l_h * (1.0 - m))
@@ -634,7 +638,7 @@ def _laplacian_pyramid_blend(low_exp: np.ndarray, high_exp: np.ndarray, levels: 
         upsampled = np.repeat(np.repeat(result, 2, axis=0), 2, axis=1)
         h, w = blended[i].shape[:2]
         result = upsampled[:h, :w] + blended[i]
-    return result, mask[..., np.newaxis].repeat(3, axis=-1)
+    return result, mask[..., np.newaxis].repeat(nch, axis=-1)
 
 
 @resilient
@@ -714,6 +718,10 @@ class HDRExposureBlend:
             if arr is not None and arr.shape[1:3] != low_b.shape[1:3]:
                 raise ValueError(f"HDR Exposure Blend: {nm} is {arr.shape[2]}x{arr.shape[1]} but low_exposure is "
                                  f"{low_b.shape[2]}x{low_b.shape[1]}; the brackets must be the same size.")
+            # L9.111: a channel-count mismatch (RGB vs RGBA) passed the size check and broke inside the blend
+            if arr is not None and arr.shape[-1] != low_b.shape[-1]:
+                raise ValueError(f"HDR Exposure Blend: {nm} has {arr.shape[-1]} channels but low_exposure has "
+                                 f"{low_b.shape[-1]}; give every bracket the same channels (all RGB or all RGBA).")
 
         # A bracket set is usually a SEQUENCE. The ported code took [0] and
         # dropped the rest silently. Frame counts may legitimately differ - a
@@ -728,6 +736,7 @@ class HDRExposureBlend:
 
         frames, masks = [], []
         for _i in range(batch):
+            _c2c_check_interrupt()  # L9.111 Stop-button check per frame
             low_np = _frame(low_b, _i) * (2.0 ** (-exposure_offset_low))
             high_np = _frame(high_b, _i) * (2.0 ** (-exposure_offset_high))
             mid_frame = None if mid_b is None else _frame(mid_b, _i)
