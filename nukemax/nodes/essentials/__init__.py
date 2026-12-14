@@ -22,6 +22,7 @@ convenience.
 """
 from __future__ import annotations
 
+from ..._interrupt_check import check as _c2c_check_interrupt
 import math
 
 import torch
@@ -900,6 +901,7 @@ def _transform_animated(x, params, curves, interp, mode, pad, kern, invert, n, s
     lo = {"end": -sh, "centred": -sh * 0.5, "start": 0.0}.get(str(shutter_offset), -sh)
     outs = []
     for b in range(B):
+        _c2c_check_interrupt()  # L9.525 Stop-button check per iteration
         xb = x[b:b + 1]
         if n <= 0 or sh <= 0:
             outs.append(_transform_sample(xb, _transform_px_map(W, H, *at(float(b)), invert=invert), mode, pad, kern))

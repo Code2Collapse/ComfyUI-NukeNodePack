@@ -7,6 +7,7 @@
 """Warp batch A (L9.400): GridWarp and IDisplace."""
 from __future__ import annotations
 
+from ..._interrupt_check import check as _c2c_check_interrupt
 import json
 
 import numpy as np
@@ -136,6 +137,7 @@ def _det_displace(image, disp_map, scale_x, scale_y, edge_mode="Clamp", center_n
     dev = image.device
     out = []
     for b in range(B):
+        _c2c_check_interrupt()  # L9.525 Stop-button check per iteration
         d = disp_map[b % dB]
         dx = d[..., 0]
         if use_alpha_as_y and d.shape[-1] >= 4:

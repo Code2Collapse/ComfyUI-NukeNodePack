@@ -11,6 +11,7 @@ parity tests in tests/test_l9400_batch_a.py can run the original beside it.
 """
 from __future__ import annotations
 
+from ..._interrupt_check import check as _c2c_check_interrupt
 import json
 import logging
 import os
@@ -176,6 +177,7 @@ def _det_erode_matte(rgb: torch.Tensor, alpha: torch.Tensor, strength: float) ->
     _need_cv2("Edge Defringe (Erode Matte)")
     out = []
     for b in range(rgb.shape[0]):
+        _c2c_check_interrupt()  # L9.525 Stop-button check per iteration
         rgb_np = rgb[b].cpu().numpy()
         a = alpha[b, :, :, 0].cpu().numpy()
         k = int(strength) * 2 + 1

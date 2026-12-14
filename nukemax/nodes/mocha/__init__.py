@@ -12,6 +12,7 @@ Plus a generic "apply tracking" warp node usable for screen replacement.
 """
 from __future__ import annotations
 
+from ..._interrupt_check import check as _c2c_check_interrupt
 import logging
 import math
 import os
@@ -256,6 +257,7 @@ def _homography_warp(image_bchw: torch.Tensor, H_per_frame: torch.Tensor, out_h:
     H_per_frame = H_per_frame.to(device=dev, dtype=torch.float32)
     out = []
     for t in range(B):
+        _c2c_check_interrupt()  # L9.525 Stop-button check per iteration
         H = H_per_frame[t]
         src = pts @ H.T                              # (Hout,Wout,3)
         src_x = src[..., 0] / src[..., 2].clamp(min=1e-6)

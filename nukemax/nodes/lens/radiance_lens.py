@@ -10,6 +10,7 @@
 """Lens Distortion (L9.400 batch A): apply / remove k1,k2 radial distortion, plus an ST-map."""
 from __future__ import annotations
 
+from ..._interrupt_check import check as _c2c_check_interrupt
 import torch
 import torch.nn.functional as F
 
@@ -78,6 +79,7 @@ def lens_distort(image, k1, k2, scale, center_x, center_y, padding_mode, invert,
                                    image.device)
     outs = []
     for a in range(0, B, _CHUNK):
+        _c2c_check_interrupt()  # L9.525 Stop-button check per iteration
         x = image[a:a + _CHUNK].to(torch.float32).permute(0, 3, 1, 2)
         y = F.grid_sample(x, grid.expand(x.shape[0], -1, -1, -1), mode="bicubic",
                           padding_mode=padding_mode, align_corners=True)

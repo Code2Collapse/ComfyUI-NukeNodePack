@@ -9,6 +9,7 @@ Nodes:
 """
 from __future__ import annotations
 
+from ..._interrupt_check import check as _c2c_check_interrupt
 import json
 import math
 
@@ -339,6 +340,7 @@ class RotoShapeToAITracker:
             cur_in = hin0.clone()
             cur_out = hout0.clone()
             for t in range(1, B):
+                _c2c_check_interrupt()  # L9.525 Stop-button check per iteration
                 f_t = flow.flow_fwd[t - 1]  # (2,H,W)
                 disp = self._sample_flow(f_t, cur)
                 cur = cur + disp

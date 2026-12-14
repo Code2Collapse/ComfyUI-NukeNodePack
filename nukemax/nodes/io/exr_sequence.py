@@ -12,6 +12,7 @@ types, NukeMax categories, and file-mtime cache keys on the loader.
 """
 from __future__ import annotations
 
+from ..._interrupt_check import check as _c2c_check_interrupt
 import json
 import os
 import re
@@ -594,6 +595,7 @@ class ProResSave:
         stream.options = {"profile": str(profile)}
         _tag_bt709(stream)
         for i in range(B):
+            _c2c_check_interrupt()  # L9.525 Stop-button check per iteration
             f16 = (t[i].cpu().float().numpy() * 65535.0).clip(0, 65535).astype(np.uint16)
             arr = f16 if has_alpha else f16[:, :, :3]
             frame = av.VideoFrame.from_ndarray(arr, format=src_fmt).reformat(
@@ -622,6 +624,7 @@ class ProResSave:
             stream.options = {"crf": "18", "preset": "medium"}
             _tag_bt709(stream)
             for i in range(B):
+                _c2c_check_interrupt()  # L9.525 Stop-button check per iteration
                 u8 = (t[i, :, :, :3].cpu().float().numpy() * 255.0).clip(0, 255).round().astype(np.uint8)
                 if (Wp, Hp) != (W, H):
                     u8 = np.pad(u8, ((0, Hp - H), (0, Wp - W), (0, 0)), mode="edge")

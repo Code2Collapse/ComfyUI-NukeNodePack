@@ -15,6 +15,7 @@
 Lens Blur (aperture bokeh) and Grain (synthesis; GrainMatchMEC / Plate Grain Match stay the matching tools)."""
 from __future__ import annotations
 
+from ..._interrupt_check import check as _c2c_check_interrupt
 import json
 import math
 
@@ -54,6 +55,7 @@ def chromatic_aberration(image, shift_r, shift_g, shift_b, center_x, center_y, i
         grids.append(grid * (1.0 + s) + center)
     outs = []
     for a in range(0, B, _CHUNK):
+        _c2c_check_interrupt()  # L9.525 Stop-button check per iteration
         img = image[a:a + _CHUNK].to(dtype).permute(0, 3, 1, 2)
         n = img.shape[0]
         ch = []
