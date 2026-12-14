@@ -14,6 +14,7 @@ import {
   toolGrid,
   statusLine,
   openEditor,
+  registerWindowEditor,
   canvasBackingScale,
   installZoomRepaint,
 } from "../../c2c_ui/index.js";
@@ -1016,4 +1017,9 @@ app.registerExtension({
       return r;
     };
   },
+});
+
+registerWindowEditor(NODE_NAME, (node) => {
+  const st = node?.[ST];
+  if (st) openRotoEditor(node, st);
 });
