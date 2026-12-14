@@ -718,3 +718,9 @@ still overrides both when it is set. The setting works without CustomNodePacks i
 ## Bug fix (2026-12-12, L9.520)
 
 - Audio Load & Analyze: a path to a file that does not exist no longer throws an error in the browser. The waveform panel says "No preview: file not found on the server" (or that the file cannot be decoded). Real audio files preview as before.
+
+## Fix 2026-12-14: Cancel stops long per-frame loops (L9.525)
+
+The ComfyUI Cancel/Stop button now interrupts the per-frame loops in `nukemax/nodes/essentials/__init__.py`, `nukemax/nodes/io/exr_sequence.py`, `nukemax/nodes/keying/detonate_matte.py`, `nukemax/nodes/lens/detonate_warp.py`, `nukemax/nodes/lens/optics_look.py`, `nukemax/nodes/lens/radiance_lens.py`, `nukemax/nodes/mocha/__init__.py`, `nukemax/nodes/roto/__init__.py`
+(each loop now runs ComfyUI's interrupt check once per frame).
+Outputs are unchanged: measured bit-identical against the previous code.
