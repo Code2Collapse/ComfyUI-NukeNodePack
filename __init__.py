@@ -100,6 +100,15 @@ try:
 except Exception as _nm_exc:  # noqa: BLE001
     log.info("[NukeMax] legacy node id migration not registered: %s", _nm_exc)
 
+# L9.83 S8: VFX Doctor rules (nukemax/doctor_rules.py) join CNP's Workflow Doctor when CNP is loaded; without CNP
+# nothing happens. Guarded: the Doctor rules must never cost the pack its nodes.
+try:
+    from .nukemax.doctor_rules import try_register as _nm_doctor_register
+
+    _nm_doctor_register()
+except Exception as _nm_exc:  # noqa: BLE001
+    log.info("[NukeMax] VFX Doctor rules not registered: %s", _nm_exc)
+
 # Tell ComfyUI where to find our JS.
 WEB_DIRECTORY = "./web"
 
