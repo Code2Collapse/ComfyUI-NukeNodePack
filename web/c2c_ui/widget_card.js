@@ -232,8 +232,15 @@ const el = (tag, cls = "", text) => {
     return n;
 };
 const findWidget = (node, name) => node.widgets?.find((w) => w?.name === name) ?? null;
-const widgetSlot = (node, name) => node.inputs?.find((i) => i?.widget?.name === name) ?? null;
-const isLinked = (node, name) => { const s = widgetSlot(node, name); return !!(s && s.link != null); };
+const widgetSlotIndex = (node, name) => (node.inputs ? node.inputs.findIndex((i) => i?.widget?.name === name) : -1);
+const widgetSlot = (node, name) => { const idx = widgetSlotIndex(node, name); return idx >= 0 ? node.inputs[idx] : null; };
+const isLinked = (node, name) => {
+    const idx = widgetSlotIndex(node, name);
+    if (idx < 0) return false;
+    if (typeof node.getInputLink === "function") return !!node.getInputLink(idx);
+    const s = node.inputs[idx];
+    return !!(s && s.link != null);
+};
 /** True when `name` on `node` is wired to its enclosing Subgraph's inputNode (-10) (promoted widget).
  *  Promoted widgets must NOT be marked hidden in ComfyUI's widget store, or the outer SubgraphNode hides them. */
 function isPromotedToSubgraph(node, name) {
@@ -626,13 +633,19 @@ export function mountWidgetCard(node, { rows, minWidth = 280, accent = "", corne
             const change = first ? 0 : h - state.height;
             state.height = h;
             if (typeof fit === "function" && isVue()) {
-                try { fit(node); } catch (_e) { /* cosmetic */ }
+                // Never refit a workflow-loaded node on initial mount (prevents size drift on tab/workflow swap);
+                // only refit on interactive height changes or freshly added nodes.
+                if (!first || (!state.restoring && !node.__c2cFromWorkflow)) {
+                    try { fit(node); } catch (_e) { /* cosmetic */ }
+                }
             } else if (!state.restoring && node.size) {
-                try {
-                    const floor = node.computeSize()[1];
-                    const want = first ? Math.max(node.size[1], floor) : Math.max(floor, node.size[1] + change);
-                    node.setSize([Math.max(node.size[0], minWidth), want]);
-                } catch (_e) { /* cosmetic */ }
+                if (!first || !node.__c2cFromWorkflow) {
+                    try {
+                        const floor = node.computeSize()[1];
+                        const want = first ? Math.max(node.size[1], floor) : Math.max(floor, node.size[1] + change);
+                        node.setSize([Math.max(node.size[0], minWidth), want]);
+                    } catch (_e) { /* cosmetic */ }
+                }
             }
         }
         node._widgetSlotsDirty = true;
@@ -684,6 +697,12 @@ export function mountWidgetCard(node, { rows, minWidth = 280, accent = "", corne
         syncAllManagedHide();
         refreshSoon();
     }));
+    if (typeof node.disconnectInput === "function") {
+        undo.push(chain(node, "disconnectInput", () => {
+            syncAllManagedHide();
+            refreshSoon();
+        }));
+    }
     // A removed node releases its card at once (both renderers; a subgraph convert's old instance too): every
     // listener lives on the card's own elements, so dropping them + the chained hooks frees the whole closure. A node
     // added back gets a new card from its mounter (CNP js/c2c_widget_cards.js onAdded).
