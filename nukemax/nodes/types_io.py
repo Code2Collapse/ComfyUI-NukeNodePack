@@ -21,7 +21,7 @@ def _make_serialize(type_name: str):
 
     @resilient
     class _Serialize:
-        CATEGORY = f"NukeMax/IO/{type_name}"
+        CATEGORY = "NukeMax/IO/Serialize"  # L9.542: one menu for all 13 types, not 13 one-type folders
         # Generated per type, because a node with no description shows a blank
         # tooltip in the menu - and these are the nodes someone reaches for
         # when they already do not know how to get a {pretty} across a reload.
@@ -60,7 +60,7 @@ def _make_deserialize(type_name: str):
 
     @resilient
     class _Deserialize:
-        CATEGORY = f"NukeMax/IO/{type_name}"
+        CATEGORY = "NukeMax/IO/Serialize"  # L9.542: one menu for all 13 types, not 13 one-type folders
         DESCRIPTION = (
             f"Rebuild a {pretty} from the JSON payload that Serialize "
             f"{pretty} produced. Paste the payload in, or wire it from a "
