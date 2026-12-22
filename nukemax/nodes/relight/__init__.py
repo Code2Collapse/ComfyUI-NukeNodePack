@@ -20,7 +20,7 @@ from pathlib import Path
 import torch
 import torch.nn.functional as F
 
-from ...core import blur, shading
+from ...core import blur, heightfield, shading
 from ...core.color import to_bchw, to_bhwc, luminance, srgb_to_linear, linear_to_srgb
 from ...types import Light, LightProbe, LightRig, MaterialSet
 from ...utils.resilience import resilient
@@ -180,9 +180,13 @@ class ThreePointRelight:
                    "Generate, or an HDRI).")
     CATEGORY = "NukeMax/Relight"
     FUNCTION = "execute"
-    RETURN_TYPES = ("IMAGE",)
-    RETURN_NAMES = ("image",)
-    OUTPUT_TOOLTIPS = ("Relit sRGB image of the materials under the rig.",)
+    RETURN_TYPES = ("IMAGE", "MASK", "MASK")
+    RETURN_NAMES = ("image", "shadow_mask", "ao_pass")
+    OUTPUT_TOOLTIPS = ("Relit sRGB image of the materials under the rig.",
+                       "EXPERIMENTAL (shadow_ao_passes): shadow the depth map casts away from the strongest rig "
+                       "light, 1 = in shadow - a shadow-catcher matte to grade the plate with. Black when off.",
+                       "EXPERIMENTAL (shadow_ao_passes): directional ambient occlusion from the depth map, "
+                       "1 = open, 0 = occluded - multiply or grade with it. White when off.")
 
 
     @classmethod
@@ -211,11 +215,32 @@ class ThreePointRelight:
                 "environment_rotation": ("FLOAT", {"default": 0.0, "min": -180.0, "max": 180.0, "step": 1.0,
                                                    "tooltip": "Turn the environment around the vertical axis, in "
                                                               "degrees."}),
+                # L9.450 #10 (appended): shadow-catcher + directional AO passes from the material depth.
+                "shadow_ao_passes": ("BOOLEAN", {"default": False,
+                                                 "tooltip": "EXPERIMENTAL. Fill the shadow_mask and ao_pass outputs "
+                                                            "from the materials' depth, lit by the strongest rig "
+                                                            "light (2.5D height field - a compositing matte, not a "
+                                                            "render). Off = no extra cost; the image is the same "
+                                                            "either way."}),
+                "shadow_height_scale": ("FLOAT", {"default": 0.1, "min": 0.0, "max": 2.0, "step": 0.01,
+                                                  "tooltip": "How tall the nearest depth stands above the farthest, "
+                                                             "as a fraction of the image's longer side. Higher = "
+                                                             "longer shadows, deeper AO."}),
+                "shadow_softness": ("FLOAT", {"default": 0.02, "min": 0.0, "max": 0.5, "step": 0.005,
+                                              "tooltip": "Shadow edge ramp, as a fraction of the longer side "
+                                                         "(0 = hard)."}),
+                "ao_radius": ("FLOAT", {"default": 0.05, "min": 0.005, "max": 0.5, "step": 0.005,
+                                        "tooltip": "How far AO looks for occluders, as a fraction of the longer "
+                                                   "side."}),
+                "ao_directional_bias": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05,
+                                                  "tooltip": "0 = plain AO; 1 = occluders on the key light's side "
+                                                             "count double."}),
             },
         }
 
     def execute(self, materials, rig, fov_deg, tonemap, environment=None, environment_strength=1.0,
-                environment_rotation=0.0):
+                environment_rotation=0.0, shadow_ao_passes=False, shadow_height_scale=0.1, shadow_softness=0.02,
+                ao_radius=0.05, ao_directional_bias=0.5):
         rgb = shading.shade_lambert_phong(
             albedo=materials.albedo, normal=materials.normal, depth=materials.depth,
             rig=rig, roughness=materials.roughness, fov_deg=fov_deg,
@@ -228,7 +253,35 @@ class ThreePointRelight:
             # Reinhard
             rgb = rgb / (1 + rgb)
         rgb = linear_to_srgb(rgb.clamp(0, 1))
-        return (to_bhwc(rgb),)
+        B, _, H, W = materials.depth.shape
+        dev = materials.depth.device
+        if not shadow_ao_passes:
+            shadow = torch.zeros(B, H, W, device=dev, dtype=torch.float32)
+            ao = torch.ones(B, H, W, device=dev, dtype=torch.float32)
+        else:
+            toward = _key_light_toward(rig)
+            if toward is None:
+                shadow = torch.zeros(B, H, W, device=dev, dtype=torch.float32)
+            else:
+                shadow = heightfield.heightfield_shadow(materials.depth, toward, float(shadow_height_scale),
+                                                        float(shadow_softness))
+            ao = heightfield.directional_ao(materials.depth, toward, float(shadow_height_scale), float(ao_radius),
+                                            float(ao_directional_bias))
+        return (to_bhwc(rgb), shadow, ao)
+
+
+def _key_light_toward(rig):
+    """Unit vector toward the rig's strongest light (shader frame), or None for an empty rig.
+
+    Directional lights: -direction. Point/spot lights: their position from the camera origin - an approximation
+    (the true direction varies per pixel)."""
+    lights = tuple(getattr(rig, "lights", ()) or ())
+    if not lights:
+        return None
+    key = max(lights, key=lambda L: float(L.intensity))
+    v = [-float(c) for c in key.direction] if key.type == "directional" else [float(c) for c in key.position]
+    n = math.sqrt(sum(c * c for c in v))
+    return None if n < 1e-8 else tuple(c / n for c in v)
 
 
 @resilient

@@ -268,11 +268,21 @@ class ReLight(io.ComfyNode):
                 io.Int.Input("light3_color_g", **_adv(default=150, min=0, max=255, step=1, optional=True, advanced=True, tooltip="Light 3: Green color")),
                 io.Int.Input("light3_color_b", **_adv(default=120, min=0, max=255, step=1, optional=True, advanced=True, tooltip="Light 3: Blue color")),
                 io.Float.Input("light3_intensity", **_adv(default=0.5, min=0.0, max=3.0, step=0.1, optional=True, advanced=True, tooltip="Light 3: Intensity (Colored mode)")),
+
+                # --- L9.450 #11 (appended): normals-driven Fresnel rim + specular lobe, EXPERIMENTAL ---
+                io.Image.Input("normals", optional=True, tooltip="Optional normal map for the Fresnel rim (RGB = normal*0.5+0.5, x right, y down; set 'normals_green_up' for OpenGL/green-up maps). Without it the Fresnel rim derives soft normals from the mask"),
+                io.Combo.Input("rim_mode", **_adv(options=["Edge (classic)", "Fresnel (normals, experimental)"], default="Edge (classic)", optional=True, advanced=True, tooltip="Rim light used by 'Behind Subject'. Classic = mask-edge rim. Fresnel (EXPERIMENTAL) = view-dependent rim from surface normals plus an optional specular lobe")),
+                io.Float.Input("fresnel_power", **_adv(default=3.0, min=0.5, max=10.0, step=0.1, optional=True, advanced=True, tooltip="Fresnel mode: falloff exponent of (1 - n.v). Higher = thinner rim")),
+                io.Float.Input("specular_strength", **_adv(default=0.0, min=0.0, max=5.0, step=0.05, optional=True, advanced=True, tooltip="Fresnel mode: strength of the Blinn-Phong specular lobe added to the rim (0 = rim only)")),
+                io.Float.Input("specular_roughness", **_adv(default=0.3, min=0.02, max=1.0, step=0.01, optional=True, advanced=True, tooltip="Fresnel mode: lobe roughness (low = tight highlight)")),
+                io.Float.Input("light_elevation_deg", **_adv(default=20.0, min=-89.0, max=89.0, step=1.0, optional=True, advanced=True, tooltip="Fresnel mode: how far each light sits out of the image plane toward the camera, for the specular lobe (negative = behind the subject)")),
+                io.Boolean.Input("normals_green_up", **_adv(default=False, optional=True, advanced=True, tooltip="The normal map's green channel points up (OpenGL / Blender convention); flips y")),
             ],
             outputs=[
                 io.Image.Output("image", display_name="image", tooltip="The relit image"),
                 io.Mask.Output("mask", display_name="mask", tooltip="Pass-through of the input mask, normalised to (batch, height, width) and resized to the image (black if none connected)"),
                 io.Image.Output("debug_image", display_name="debug_image", tooltip="Visualization of light positions and masks (enable 'show_debug_info')"),
+                io.Mask.Output("rim_pass", display_name="rim_pass", tooltip="The rim light alone (amplified, before blur; strongest light per pixel) when 'Behind Subject' ran, classic or Fresnel; black otherwise"),
             ]
         )
 
@@ -551,6 +561,68 @@ class ReLight(io.ComfyNode):
         return final_mask_np.astype(np.float32)
 
     @classmethod
+    def _normals_from_mask(cls, fg_mask_np):
+        """Soft 'pillow' normals from a matte: x/y point out of the subject at its edge, z faces the camera inside."""
+        height, width = fg_mask_np.shape
+        sigma = max(2.0, 0.02 * min(height, width))
+        soft = ndimage.gaussian_filter(fg_mask_np.astype(np.float64), sigma=sigma)
+        gy, gx = np.gradient(soft)
+        # Scale the gradient so the steepest edge tilts the normal to (nearly) horizontal.
+        peak = max(float(np.sqrt(gx ** 2 + gy ** 2).max()), 1e-8)
+        nx, ny = -gx / peak, -gy / peak
+        nz = np.sqrt(np.clip(1.0 - nx ** 2 - ny ** 2, 0.0, 1.0))
+        return np.stack([nx, ny, nz]).astype(np.float32)
+
+    @classmethod
+    def calculate_fresnel_rim(cls, light_mask_np, fg_mask_np, normals_np, light_position_x, light_position_y,
+                              fresnel_power=3.0, specular_strength=0.0, specular_roughness=0.3, elevation_deg=20.0):
+        """EXPERIMENTAL normals-driven rim: Fresnel term (1 - n.v)^power on the side facing the light, plus an
+        optional Blinn-Phong lobe. normals_np is (3, H, W) unit-ish (x right, y down, z to camera) or None to
+        derive soft normals from the mask. Returns (H, W) float32 in 0-1, the same role as calculate_rim_mask."""
+        height, width = fg_mask_np.shape
+        if normals_np is None:
+            normals_np = cls._normals_from_mask(fg_mask_np)
+        n = normals_np.astype(np.float32)
+        n = n / np.maximum(np.sqrt((n ** 2).sum(axis=0, keepdims=True)), 1e-6)
+        nx, ny, nz = n[0], n[1], n[2]
+        y_grid, x_grid = cls._pixel_grid(width, height)
+        lx = light_position_x * width - x_grid
+        ly = light_position_y * height - y_grid
+        ld = np.sqrt(lx ** 2 + ly ** 2)
+        ld = np.where(ld < 1e-6, 1.0, ld)
+        lx, ly = lx / ld, ly / ld
+        nxy = np.sqrt(nx ** 2 + ny ** 2)
+        nxy_safe = np.where(nxy < 1e-6, 1.0, nxy)
+        facing = np.clip((nx * lx + ny * ly) / nxy_safe, 0.0, 1.0) * (nxy >= 1e-6)
+        fresnel = np.power(1.0 - np.clip(nz, 0.0, 1.0), float(fresnel_power))
+        rim = fresnel * facing
+        if specular_strength > 0.0:
+            el = math.radians(float(elevation_deg))
+            Lx, Ly, Lz = lx * math.cos(el), ly * math.cos(el), np.full_like(lx, math.sin(el))
+            Hx, Hy, Hz = Lx, Ly, Lz + 1.0
+            hn = np.maximum(np.sqrt(Hx ** 2 + Hy ** 2 + Hz ** 2), 1e-6)
+            ndoth = np.clip((nx * Hx + ny * Hy + nz * Hz) / hn, 0.0, 1.0)
+            shininess = max(2.0 / float(specular_roughness) ** 2 - 2.0, 1.0)
+            rim = rim + float(specular_strength) * np.power(ndoth, shininess)
+        return np.clip(rim * light_mask_np * fg_mask_np, 0.0, 1.0).astype(np.float32)
+
+    @classmethod
+    def _prepare_normals(cls, normals, batch_size, height, width, green_up):
+        """IMAGE normal map -> (batch, 3, H, W) numpy in -1..1, resized and batch-matched like the mask."""
+        n = normals.to(dtype=torch.float32)
+        if n.dim() != 4 or n.shape[-1] < 3:
+            raise ValueError(f"ReLight: 'normals' must be an RGB image (batch, height, width, 3), got {tuple(normals.shape)}")
+        n = n[..., :3].permute(0, 3, 1, 2)
+        if n.shape[-2:] != (height, width):
+            n = F.interpolate(n, size=(height, width), mode="bilinear", align_corners=False)
+        if n.shape[0] != batch_size:
+            n = n[0:1].expand(batch_size, -1, -1, -1)
+        n = n * 2.0 - 1.0
+        if green_up:
+            n = torch.cat([n[:, 0:1], -n[:, 1:2], n[:, 2:3]], dim=1)
+        return n.cpu().numpy()
+
+    @classmethod
     def create_debug_image(cls, original_image, all_inner_base_masks, all_outer_base_masks, light_sources, fg_mask=None):
         """Create a debug visualization showing base masks and light positions."""
         logger.debug("--- Creating Debug Image ---")
@@ -823,6 +895,8 @@ class ReLight(io.ComfyNode):
         mask_blur = params.get('mask_blur', 50.0)
         show_debug_info = params.get('show_debug_info', False)
         input_mask = params.get('mask', None)
+        rim_mode = params.get('rim_mode', "Edge (classic)") or "Edge (classic)"
+        fresnel_mode = rim_mode.startswith("Fresnel")
 
         logger.debug(f"Mode: Preset='{preset}', 3D Lighting={apply_3d_lighting}, Direction='{light_direction}', Colored={use_colored_lights}, Gradient={use_gradient_mode}")
         logger.debug(f"Settings: Strength={effect_strength:.2f}, Rim Amp={rim_amplification:.2f}, Mask Blur={mask_blur:.1f}, Debug={show_debug_info}")
@@ -865,6 +939,14 @@ class ReLight(io.ComfyNode):
             light_sources.append(light)
             logger.debug(f"Defined Light {i}: Pos=({light['position_x']:.2f},{light['position_y']:.2f}), Radii=({light['inner_radius']:.2f},{light['outer_radius']:.2f}), Color={light['color']}, Intensity={light['intensity']:.2f}")
 
+        if fresnel_mode and not (occlusion_active and light_direction == "Behind Subject"):
+            logger.info("ReLight: the Fresnel rim only applies to 'Behind Subject' with a mask connected; lighting as usual.")
+        normals_np = None
+        if fresnel_mode and occlusion_active and light_direction == "Behind Subject" and params.get('normals') is not None:
+            normals_np = cls._prepare_normals(params['normals'], batch_size, height, width,
+                                              bool(params.get('normals_green_up', False)))
+        rim_pass = torch.zeros((batch_size, height, width), device=device, dtype=torch.float32)
+
         # --- Initialize Result & Masks for Debug ---
         result_tensor = image.clone()
         all_inner_base_masks_for_debug = []
@@ -900,11 +982,21 @@ class ReLight(io.ComfyNode):
 
                 rim_per_image = []
                 for b in range(batch_size):
-                    raw_rim_mask_np = cls.calculate_rim_mask(
-                        light_mask_np, fg_mask[b].cpu().numpy(), light["position_x"], light["position_y"]
-                    )
+                    if fresnel_mode:
+                        raw_rim_mask_np = cls.calculate_fresnel_rim(
+                            light_mask_np, fg_mask[b].cpu().numpy(),
+                            None if normals_np is None else normals_np[b],
+                            light["position_x"], light["position_y"],
+                            float(params.get('fresnel_power', 3.0)), float(params.get('specular_strength', 0.0)),
+                            float(params.get('specular_roughness', 0.3)), float(params.get('light_elevation_deg', 20.0)),
+                        )
+                    else:
+                        raw_rim_mask_np = cls.calculate_rim_mask(
+                            light_mask_np, fg_mask[b].cpu().numpy(), light["position_x"], light["position_y"]
+                        )
                     rim_per_image.append(np.clip(raw_rim_mask_np * rim_amplification, 0.0, 1.0))
                 amplified_rim = torch.from_numpy(np.stack(rim_per_image)).to(device)
+                rim_pass = torch.maximum(rim_pass, amplified_rim.to(torch.float32))
 
                 background_light_mask = outer_mask_base.unsqueeze(0) * (1.0 - fg_mask)
                 combined_mask_unblurred = torch.clamp(amplified_rim + background_light_mask, 0, 1)
@@ -1047,7 +1139,7 @@ class ReLight(io.ComfyNode):
             final_result = torch.cat([final_result, alpha], dim=-1)
 
         logger.debug(f"--- ReLight processing finished in {time.time() - start_time:.3f} seconds ---")
-        return io.NodeOutput(final_result, output_mask, debug_image)
+        return io.NodeOutput(final_result, output_mask, debug_image, rim_pass)
 
     @classmethod
     def _scaled_gamma(cls, gamma, effect_strength):

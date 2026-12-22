@@ -71,15 +71,115 @@ def chromatic_aberration(image, shift_r, shift_g, shift_b, center_x, center_y, i
     return torch.cat(outs, 0).contiguous()
 
 
+# ───────────── L9.450 #12: auto-measured lateral CA (EXPERIMENTAL, C2C original) ─────────────
+_SOBEL_X = torch.tensor([[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]])
+
+
+def _ca_residuals(target, guide, weight, grid, center, shifts):
+    """Weighted least-squares residual of target ~ a * warp(guide, s) + b for every candidate s.
+
+    warp() uses the same radial grid convention as chromatic_aberration(), so the best s is directly the shift
+    chromatic_aberration() would need to put that fringe on a clean image.
+    """
+    wsum = weight.sum().clamp_min(1e-12)
+    out = []
+    for s in shifts:
+        g = grid * (1.0 + float(s)) + center
+        gs = F.grid_sample(guide, g.expand(guide.shape[0], -1, -1, -1), mode="bilinear",
+                           padding_mode="reflection", align_corners=True)
+        mx, my = (weight * gs).sum() / wsum, (weight * target).sum() / wsum
+        dx, dy = gs - mx, target - my
+        var = (weight * dx * dx).sum()
+        a = (weight * dx * dy).sum() / var.clamp_min(1e-12)
+        r = dy - a * dx
+        out.append(float((weight * r * r).sum() / wsum))
+    return out
+
+
+def _refine(shifts, res):
+    i = min(range(len(res)), key=res.__getitem__)
+    best = shifts[i]
+    if 0 < i < len(res) - 1:
+        y0, y1, y2 = res[i - 1], res[i], res[i + 1]
+        den = y0 - 2.0 * y1 + y2
+        if den > 1e-20:
+            step = shifts[i + 1] - shifts[i]
+            best = shifts[i] + 0.5 * (y0 - y2) / den * step
+    return best, i
+
+
+def measure_lateral_ca(plate, center_x=0.5, center_y=0.5, max_shift=0.02, coarse=81):
+    """EXPERIMENTAL. Estimate the plate's lateral chromatic aberration as radial R and B scales relative to G.
+
+    Assumes most strong edges in the plate are neutral (grey) so R, G and B edges coincide on clean glass; a
+    plate of saturated colour edges biases the estimate - the confidence numbers say how distinct the minimum is.
+    Returns shift_r / shift_b in the units of the shift_r / shift_b widgets (pass them straight in).
+    """
+    require_image_bhwc(plate)
+    if plate.shape[-1] < 3:
+        raise ValueError("Chromatic Aberration: auto_measure needs an RGB reference_plate; this one has "
+                         f"{plate.shape[-1]} channel(s), so there is no red/blue fringe to measure.")
+    max_shift = float(max_shift)
+    if not (max_shift > 0.0):
+        raise ValueError("Chromatic Aberration: measure_max_shift must be above 0.")
+    B = plate.shape[0]
+    idx = sorted({int(round(i)) for i in torch.linspace(0, B - 1, min(B, 8)).tolist()})
+    x = plate[idx][..., :3].to(torch.float32).permute(0, 3, 1, 2)
+    H, W = x.shape[-2:]
+    scale = 1024.0 / max(H, W)
+    if scale < 1.0:
+        x = F.interpolate(x, size=(max(8, int(H * scale)), max(8, int(W * scale))), mode="area")
+    H, W = x.shape[-2:]
+    dev = x.device
+    r, g, b = x[:, 0:1], x[:, 1:2], x[:, 2:3]
+    kx = _SOBEL_X.to(dev).view(1, 1, 3, 3)
+    ky = kx.transpose(-1, -2)
+    gp = reflect_pad(g, (1, 1, 1, 1))
+    mag = torch.sqrt(F.conv2d(gp, kx) ** 2 + F.conv2d(gp, ky) ** 2)
+    yy, xx = torch.meshgrid(torch.linspace(-1, 1, H, device=dev), torch.linspace(-1, 1, W, device=dev), indexing="ij")
+    cx, cy = center_x * 2.0 - 1.0, center_y * 2.0 - 1.0
+    rad = torch.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
+    weight = mag * (rad / rad.max().clamp_min(1e-6)).view(1, 1, H, W)
+    # Ignore a 2 px frame: reflection padding makes the border unreliable.
+    weight[..., :2, :] = 0
+    weight[..., -2:, :] = 0
+    weight[..., :, :2] = 0
+    weight[..., :, -2:] = 0
+    if float(weight.sum()) <= 1e-8:
+        raise ValueError("Chromatic Aberration: the reference_plate has no edges away from the optical centre "
+                         "to measure aberration on (flat or blank frame). Feed a plate with detail.")
+    grid = torch.stack((xx - cx, yy - cy), dim=-1).unsqueeze(0)
+    center = torch.tensor([cx, cy], device=dev)
+    shifts = torch.linspace(-max_shift, max_shift, int(coarse)).tolist()
+    result = {"frames_used": len(idx)}
+    for name, ch in (("r", r), ("b", b)):
+        res = _ca_residuals(ch, g, weight, grid, center, shifts)
+        best, i = _refine(shifts, res)
+        # Fine pass around the coarse minimum (one coarse step either side).
+        step = shifts[1] - shifts[0]
+        fine = torch.linspace(best - step, best + step, 21).tolist()
+        fres = _ca_residuals(ch, g, weight, grid, center, fine)
+        best, _ = _refine(fine, fres)
+        med = sorted(res)[len(res) // 2]
+        conf = 0.0 if med <= 1e-20 else max(0.0, min(1.0, 1.0 - min(fres) / med))
+        if i in (0, len(res) - 1):
+            conf = 0.0  # minimum sits on the search boundary: real shift may be larger than measure_max_shift
+        result[f"shift_{name}"] = float(max(-max_shift, min(max_shift, best)))
+        result[f"confidence_{name}"] = round(conf, 4)
+    return result
+
+
 @resilient
 class ChromaticAberration:
     DESCRIPTION = ("Lateral chromatic aberration: scales R, G and B radially about the optical centre by separate "
                    "amounts (colour fringes toward the edges). Invert removes a measured fringe. Alpha untouched.")
     CATEGORY = "NukeMax/Lens"
     FUNCTION = "execute"
-    RETURN_TYPES = ("IMAGE",)
-    RETURN_NAMES = ("image",)
-    OUTPUT_TOOLTIPS = ("Image with per-channel radial shift; alpha preserved.",)
+    RETURN_TYPES = ("IMAGE", "STRING")
+    RETURN_NAMES = ("image", "ca_report")
+    OUTPUT_TOOLTIPS = ("Image with per-channel radial shift; alpha preserved.",
+                       "JSON: the shifts used. source 'manual' = the widgets; source 'measured' = auto_measure "
+                       "(EXPERIMENTAL) with a 0-1 confidence per channel.")
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -96,12 +196,37 @@ class ChromaticAberration:
             "center_x": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Optical centre X (0.5 = middle)."}),
             "center_y": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01, "tooltip": "Optical centre Y (0.5 = middle)."}),
             "invert": ("BOOLEAN", {"default": False, "tooltip": "Apply the exact inverse shift, to remove aberration with the same numbers."}),
-        }}
+        },
+            # L9.450 #12 (appended, optional): old saves and prompts without these run exactly as before.
+            "optional": {
+                "reference_plate": ("IMAGE", {"tooltip": "Plate to measure the lens fringe from (auto_measure). "
+                                              "Its R and B are compared with G along edges away from the centre."}),
+                "auto_measure": ("BOOLEAN", {"default": False, "tooltip": "EXPERIMENTAL. Measure shift_r and "
+                                             "shift_b from reference_plate and apply those to this image instead "
+                                             "of the widgets (shift_g and invert still come from the widgets). "
+                                             "Assumes the plate's strong edges are mostly neutral grey."}),
+                "measure_max_shift": ("FLOAT", {"default": 0.02, "min": 0.001, "max": 0.1, "step": 0.001,
+                                                "tooltip": "Largest |shift| auto_measure searches. Confidence 0 "
+                                                           "means the best fit hit this limit."}),
+            }}
 
-    def execute(self, image, shift_r, shift_g, shift_b, center_x, center_y, invert):
+    def execute(self, image, shift_r, shift_g, shift_b, center_x, center_y, invert, reference_plate=None,
+                auto_measure=False, measure_max_shift=0.02):
         require_image_bhwc(image)
+        report = {"source": "manual", "shift_r": float(shift_r), "shift_g": float(shift_g),
+                  "shift_b": float(shift_b)}
+        if auto_measure:
+            if reference_plate is None:
+                raise ValueError("Chromatic Aberration: auto_measure is on but no reference_plate is connected. "
+                                 "Connect the plate to measure, or turn auto_measure off.")
+            m = measure_lateral_ca(reference_plate, float(center_x), float(center_y), float(measure_max_shift))
+            shift_r, shift_b = m["shift_r"], m["shift_b"]
+            report = {"source": "measured", "experimental": True, "shift_r": float(shift_r),
+                      "shift_g": float(shift_g), "shift_b": float(shift_b),
+                      "confidence_r": m["confidence_r"], "confidence_b": m["confidence_b"],
+                      "frames_used": m["frames_used"]}
         return (chromatic_aberration(image, float(shift_r), float(shift_g), float(shift_b),
-                                     float(center_x), float(center_y), bool(invert)),)
+                                     float(center_x), float(center_y), bool(invert)), json.dumps(report))
 
 
 # ───────────────────────── radiance: anamorphic streaks ─────────────────────────
