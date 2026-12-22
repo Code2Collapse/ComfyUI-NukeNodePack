@@ -43,6 +43,383 @@ Embedded-Python (ComfyUI portable):
 
 `WEB_DIRECTORY` is set to `./web`, so JS extensions for the interactive bezier editor and curve viewer load automatically. Restart ComfyUI; nodes appear under `NukeMax/<category>`.
 
+## Nodes
+
+NukeMaxNodes registers **238 nodes**. Every node's parameters, defaults and tooltips are in [NODE_REFERENCE.md](NODE_REFERENCE.md), generated from the code, so it cannot drift. This list is generated from the same registration (`tools/c2c_readme_nodes.py` in the C2C workspace).
+
+### 🐺 C2C/🎬 NukeMax/Audio
+
+| Node | id | What it does |
+|---|---|---|
+| Audio Drive Mask | [`NukeMax_AudioDriveMask`](NODE_REFERENCE.md#nukemax_audiodrivemask) | Modulate a per-frame mask by an audio-driven float curve via intensity scaling, dilation, or feathering. |
+| Audio Drive Schedule | [`NukeMax_AudioDriveSchedule`](NODE_REFERENCE.md#nukemax_audiodriveschedule) | Map an audio float curve to a per-frame value schedule (e.g. |
+| Audio Load & Analyze | [`NukeMax_AudioLoadAnalyze`](NODE_REFERENCE.md#nukemax_audioloadanalyze) | Load an audio file and compute STFT magnitude, onset envelope, BPM, spectral centroid and RMS as AUDIO_FEATURES. |
+| Audio Spectrogram | [`NukeMax_AudioSpectrogram`](NODE_REFERENCE.md#nukemax_audiospectrogram) | Render an STFT magnitude spectrogram from AUDIO_FEATURES as an RGB image, optionally on a log magnitude scale. |
+| Audio → Float Curve | [`NukeMax_AudioToFloatCurve`](NODE_REFERENCE.md#nukemax_audiotofloatcurve) | Convert an audio feature band (bass/mid/treble/onsets/centroid/full) into a per-frame float curve and 1D viz mask. |
+
+### 🐺 C2C/🎬 NukeMax/Channel
+
+| Node | id | What it does |
+|---|---|---|
+| Copy (NukeMax) | [`NukeMax_Copy`](NODE_REFERENCE.md#nukemax_copy) | Nuke Copy: build an output from B's format by routing each of R/G/B/A from either input. |
+| Shuffle (NukeMax) | [`NukeMax_ShuffleImage`](NODE_REFERENCE.md#nukemax_shuffleimage) | Remap RGBA channels Nuke-style. |
+| Shuffle Latent (NukeMax) | [`NukeMax_ShuffleLatent`](NODE_REFERENCE.md#nukemax_shufflelatent) | Remap latent channels by index. |
+
+### 🐺 C2C/🎬 NukeMax/Color
+
+| Node | id | What it does |
+|---|---|---|
+| Add (NukeMax) | [`NukeMax_Add`](NODE_REFERENCE.md#nukemax_add) | Add a constant to RGB (per-channel optional). |
+| Bit-Depth Degrade (NukeMax) | [`NukeMax_BitDepthDegrade`](NODE_REFERENCE.md#nukemax_bitdepthdegrade) | QC: quantise to a lower bit depth (optional TPDF or Floyd-Steinberg dither) to preview banding in 8/10-bit deliveries; outputs the error, a threshold mask and PSNR metrics. |
+| Border-Ring Color Match (NukeMax) | [`NukeMax_BorderRingColorMatch`](NODE_REFERENCE.md#nukemax_borderringcolormatch) | Match a generated frame to its plate by measuring the colour shift ONLY on a ring of untouched background just outside the subject (the body never biases the fit), then correcting the whole frame. |
+| Camera Gamut Convert | [`NukeMax_CameraGamutConvert`](NODE_REFERENCE.md#nukemax_cameragamutconvert) | Convert scene-linear RGB between gamuts (ARRI Wide Gamut 3/4, Sony S-Gamut3(.Cine), Panasonic V-Gamut, Canon Cinema Gamut, RED Wide Gamut RGB, DaVinci Wide Gamut, Blackmagic Gen5, ACES AP0/AP1, Rec.709, Rec.2020, P3, AdobeRGB). |
+| Camera Log Convert | [`NukeMax_CameraLogConvert`](NODE_REFERENCE.md#nukemax_cameralogconvert) | Decode or encode a camera log transfer curve: Cineon, ACEScct, ACEScc, ARRI LogC3/LogC4, Sony S-Log3, Panasonic V-Log, Canon Log 3, RED Log3G10, Blackmagic DaVinci Intermediate. |
+| CDL Read (NukeMax) | [`NukeMax_CDLRead`](NODE_REFERENCE.md#nukemax_cdlread) | Read an ASC CDL (.cdl / .cc / .ccc) file: slope, offset, power and saturation as numbers and as a JSON string. |
+| CDL Write (NukeMax) | [`NukeMax_CDLWrite`](NODE_REFERENCE.md#nukemax_cdlwrite) | Write slope / offset / power / saturation as an ASC CDL file (.cdl, .cc or .ccc by extension) under ComfyUI's output folder - readable by Nuke, Resolve and OCIO. |
+| ChannelMixer (NukeMax) | [`NukeMax_ChannelMixer`](NODE_REFERENCE.md#nukemax_channelmixer) | RGB channel mixer — each output channel is a weighted sum of input R/G/B (e.g. |
+| Clamp (NukeMax) | [`NukeMax_Clamp`](NODE_REFERENCE.md#nukemax_clamp) | Clamp pixel values into a [minimum, maximum] range. |
+| Clip Repair (NukeMax) | [`NukeMax_ClipRepair`](NODE_REFERENCE.md#nukemax_cliprepair) | Composite an HDR reconstruction (SDR-to-HDR pass) into a plate's clipped highlights and/or crushed shadows only; everything else stays the plate, so tone, texture and frame-to-frame stability are kept. |
+| ClipTest (NukeMax) | [`NukeMax_ClipTest`](NODE_REFERENCE.md#nukemax_cliptest) | Diagnostic: tint pixels below 'low' blue and above 'high' red (zebra over/under check). |
+| Color Matrix (Nuke) | [`NukeMax_ColorMatrix`](NODE_REFERENCE.md#nukemax_colormatrix) | Apply a custom 3x3 (RGB) or 4x4 (RGBA) colour matrix with an optional offset. |
+| Color Space Convert (C2C) | [`ColorSpaceConvertMEC`](NODE_REFERENCE.md#colorspaceconvertmec) | Convert IMAGE between sRGB, linear, Rec.709, ACEScg and the ARRI LogC3 curve. |
+| Color Warp (NukeMax) | [`NukeMax_ColorWarp`](NODE_REFERENCE.md#nukemax_colorwarp) | OKLab polar-mesh colour warp baked to a 3D LUT: rotate hue, push saturation and lightness, gamut-safe (chroma is compressed toward grey, never per-channel clipped). |
+| ColorCorrect (NukeMax) | [`NukeMax_ColorCorrect`](NODE_REFERENCE.md#nukemax_colorcorrect) | Nuke-style ColorCorrect: gain (multiply), offset (add), gamma, contrast (around mid-grey) and saturation, applied in that order. |
+| ColorLookup (NukeMax) | [`NukeMax_ColorLookup`](NODE_REFERENCE.md#nukemax_colorlookup) | Nuke ColorLookup: a master lookup curve followed by per-channel R/G/B/A curves. |
+| Exposure (NukeMax) | [`NukeMax_Exposure`](NODE_REFERENCE.md#nukemax_exposure) | Adjust exposure in stops (out = in * 2^stops). |
+| Exposure Grade (C2C) | [`ExposureGradeMEC`](NODE_REFERENCE.md#exposuregrademec) | Exposure (stops), WB (temp/tint), and contrast around a pivot. |
+| Gamma (NukeMax) | [`NukeMax_Gamma`](NODE_REFERENCE.md#nukemax_gamma) | Apply gamma correction (out = in ^ (1/gamma)); >1 brightens mids. |
+| Grade (NukeMax) | [`NukeMax_Grade`](NODE_REFERENCE.md#nukemax_grade) | Nuke Grade: blackpoint/whitepoint remap to lift/gain, multiply, offset and gamma, exactly as Nuke computes it: A = multiply*(gain-lift)/(whitepoint-blackpoint), B = offset+lift-A*blackpoint, out = (A*in+B)^(1/gamma) (gamma leaves values <= 0 alone). |
+| Gradient Map (NukeMax) | [`NukeMax_GradientMap`](NODE_REFERENCE.md#nukemax_gradientmap) | Recolour by brightness through a colour ramp (duotone / tritone looks): darks take one end of the ramp, lights the other. |
+| HistEQ (NukeMax) | [`NukeMax_HistEQ`](NODE_REFERENCE.md#nukemax_histeq) | Histogram equalisation / CLAHE on luma — boost local contrast (cv2 if available). |
+| HueCorrect (NukeMax) | [`NukeMax_HueCorrect`](NODE_REFERENCE.md#nukemax_huecorrect) | Nuke HueCorrect: six hue buckets (red/yellow/green/cyan/blue/magenta) each drive a gain on either saturation or luminance. |
+| HueShift (NukeMax) | [`NukeMax_HueShift`](NODE_REFERENCE.md#nukemax_hueshift) | Rotate hue (degrees) and scale saturation/value (HSV). |
+| Invert (NukeMax) | [`NukeMax_Invert`](NODE_REFERENCE.md#nukemax_invert) | Invert RGB (1 - value). |
+| Levels (NukeMax) | [`NukeMax_Levels`](NODE_REFERENCE.md#nukemax_levels) | Remap input black/white through gamma to output black/white with mix, Nuke ColorLookup-style. |
+| Log2Lin (NukeMax) | [`NukeMax_Log2Lin`](NODE_REFERENCE.md#nukemax_log2lin) | Nuke Log2Lin: Kodak Cineon log <-> linear with black / white code values and film gamma (0.002 density per code value). |
+| LUT Apply (.cube) | [`NukeMax_LUTApply`](NODE_REFERENCE.md#nukemax_lutapply) | Apply an Iridas/Adobe .cube LUT (1D or 3D) with tetrahedral or trilinear interpolation. |
+| Multiply (NukeMax) | [`NukeMax_Multiply`](NODE_REFERENCE.md#nukemax_multiply) | Multiply RGB by a constant (per-channel optional). |
+| NukeMax OCIO Config Manager | [`NukeMax_OCIOConfigManager`](NODE_REFERENCE.md#nukemax_ocioconfigmanager) | The active OCIO config for the graph: built-in ACES, $OCIO, models/ocio_configs or a file. |
+| OCIO Apply Grade (Nuke) | [`NukeMax_OCIOApplyGrade`](NODE_REFERENCE.md#nukemax_ocioapplygrade) | Apply a grade_info JSON string from OCIO Grade or Grade Match to a new image, with optional strength lerp toward identity. |
+| OCIO CDLTransform (Nuke) | [`NukeMax_OCIOCDLTransform`](NODE_REFERENCE.md#nukemax_ociocdltransform) | ASC CDL grade through OpenColorIO: per-channel slope / offset / power plus saturation, forward or inverse. |
+| OCIO Color Transform | [`NukeMax_OCIOColorTransform`](NODE_REFERENCE.md#nukemax_ociocolortransform) | Industry-standard OpenColorIO v2 color transform. |
+| OCIO Config Info | [`NukeMax_OCIOConfigInfo`](NODE_REFERENCE.md#nukemax_ocioconfiginfo) | Introspect an OCIO config: colourspaces, roles, displays, views, looks and named transforms. |
+| OCIO Display (Nuke) | [`NukeMax_OCIODisplay`](NODE_REFERENCE.md#nukemax_ociodisplay) | Apply the config's display/view pipeline (e.g. |
+| OCIO FileTransform (Nuke) | [`NukeMax_OCIOFileTransform`](NODE_REFERENCE.md#nukemax_ociofiletransform) | Apply a LUT or grade file through OpenColorIO: .cube, .3dl, .spi1d, .spi3d, .csp, .ccc, .cdl, .clf, .ctf and more. |
+| OCIO Grade (Nuke) | [`NukeMax_OCIOGrade`](NODE_REFERENCE.md#nukemax_ociograde) | Lift/gamma/gain/offset grade with contrast-about-pivot and luminance-preserving saturation; emits grade_info JSON for stamping the same correction elsewhere. |
+| OCIO Grade Match (Nuke) | [`NukeMax_OCIOGradeMatch`](NODE_REFERENCE.md#nukemax_ociogradematch) | Shot-to-shot color match via Reinhard-style CIE Lab mean/std transfer, expressed as grade_info gain/offset for stamping across a sequence. |
+| OCIO Log Convert (Nuke) | [`NukeMax_OCIOLogConvert`](NODE_REFERENCE.md#nukemax_ociologconvert) | Convert between the config's scene_linear and compositing_log roles (ACES: ACEScg ↔ ACEScct) — mirrors Nuke's OCIOLogConvert. |
+| OCIO LookTransform (Nuke) | [`NukeMax_OCIOLookTransform`](NODE_REFERENCE.md#nukemax_ociolooktransform) | Apply a creative look defined by the OCIO config (e.g. |
+| Posterize (NukeMax) | [`NukeMax_Posterize`](NODE_REFERENCE.md#nukemax_posterize) | Quantise each channel to N levels (banding / cel-shade). |
+| Saturation (NukeMax) | [`NukeMax_Saturation`](NODE_REFERENCE.md#nukemax_saturation) | Adjust saturation around Rec.709 luminance (0 = greyscale, 1 = unchanged, >1 = more saturated). |
+| SoftClip (NukeMax) | [`NukeMax_SoftClip`](NODE_REFERENCE.md#nukemax_softclip) | Nuke SoftClip: roll highlights off asymptotically toward a ceiling instead of clipping them flat. |
+
+### 🐺 C2C/🎬 NukeMax/Deep
+
+| Node | id | What it does |
+|---|---|---|
+| Deep Flatten (NukeMax) | [`NukeMax_DeepFlatten`](NODE_REFERENCE.md#nukemax_deepflatten) | Flatten a DEEP_IMAGE to a regular IMAGE + front-depth MASK using front-to-back over compositing. |
+| Deep From Image (NukeMax) | [`NukeMax_DeepFromImage`](NODE_REFERENCE.md#nukemax_deepfromimage) | Build a single-sample DEEP_IMAGE from an IMAGE and a depth MASK (or alpha). |
+| Deep Holdout (NukeMax) | [`NukeMax_DeepHoldout`](NODE_REFERENCE.md#nukemax_deepholdout) | Use the front-most opaque sample of `holdout` to mask all `subject` samples behind it (true deep holdout). |
+| Deep Merge (NukeMax) | [`NukeMax_DeepMerge`](NODE_REFERENCE.md#nukemax_deepmerge) | Merge two DEEP_IMAGE streams sample-wise. |
+| Deep Recolor (NukeMax) | [`NukeMax_DeepRecolor`](NODE_REFERENCE.md#nukemax_deeprecolor) | Tint samples deeper than (or shallower than) a Z threshold. |
+
+### 🐺 C2C/🎬 NukeMax/Edges
+
+| Node | id | What it does |
+|---|---|---|
+| Hair-Aware Choke | [`NukeMax_HairAwareChoke`](NODE_REFERENCE.md#nukemax_hairawarechoke) | Choke a matte adaptively, applying less choke in high-frequency 'hair' regions and more in smooth regions. |
+| Matte Density Adjust | [`NukeMax_MatteDensityAdjust`](NODE_REFERENCE.md#nukemax_mattedensityadjust) | Adjust gamma and contrast only on the semi-transparent edge band of a matte; opaque and clear regions are preserved exactly. |
+| Normal-Aware Edge Blur | [`NukeMax_NormalAwareEdgeBlur`](NODE_REFERENCE.md#nukemax_normalawareedgeblur) | Cross-bilateral mask blur gated by a normal map; smooths within surfaces while preserving normal discontinuities. |
+| Sub-Pixel Edge Detect | [`NukeMax_SubPixelEdgeDetect`](NODE_REFERENCE.md#nukemax_subpixeledgedetect) | Sobel edge detector with sub-pixel localization; emits an edge magnitude mask and the top-K edge points as tracking data. |
+
+### 🐺 C2C/🎬 NukeMax/FFT
+
+| Node | id | What it does |
+|---|---|---|
+| FFT Analyze | [`NukeMax_FFTAnalyze`](NODE_REFERENCE.md#nukemax_fftanalyze) | Compute the centered 2D FFT of an image batch and return its magnitude/phase as an FFT_TENSOR. |
+| FFT Synthesize | [`NukeMax_FFTSynthesize`](NODE_REFERENCE.md#nukemax_fftsynthesize) | Inverse-FFT an FFT_TENSOR back into an image batch. |
+| FFT Texture Synthesis | [`NukeMax_FFTTextureSynthesis`](NODE_REFERENCE.md#nukemax_ffttexturesynthesis) | Synthesize a same-spectrum texture from an exemplar by cloning its magnitude and randomizing phase. |
+| Frequency Mask | [`NukeMax_FrequencyMask`](NODE_REFERENCE.md#nukemax_frequencymask) | Apply a soft radial band-pass filter to an FFT_TENSOR, keeping frequencies between low and high. |
+| Latent Frequency Match | [`NukeMax_LatentFrequencyMatch`](NODE_REFERENCE.md#nukemax_latentfrequencymatch) | Reshape a noise latent's ring-averaged frequency spectrum to match a context image while preserving phase. |
+
+### 🐺 C2C/🎬 NukeMax/Filter
+
+| Node | id | What it does |
+|---|---|---|
+| Bilateral (NukeMax) | [`NukeMax_Bilateral`](NODE_REFERENCE.md#nukemax_bilateral) | Edge-preserving (bilateral) smoothing — clean noise while keeping edges crisp. |
+| Blur (NukeMax) | [`NukeMax_Blur`](NODE_REFERENCE.md#nukemax_blur) | Gaussian blur with independent horizontal / vertical size (Nuke Blur). |
+| Defocus (NukeMax) | [`NukeMax_Defocus`](NODE_REFERENCE.md#nukemax_defocus) | Disc-bokeh defocus blur (circular kernel) — softer, rounder out-of-focus than gaussian. |
+| EdgeDetect (NukeMax) | [`NukeMax_EdgeDetect`](NODE_REFERENCE.md#nukemax_edgedetect) | Edge detection (Sobel / Prewitt / Laplacian / Roberts) on luma → matte. |
+| Emboss (NukeMax) | [`NukeMax_Emboss`](NODE_REFERENCE.md#nukemax_emboss) | Directional emboss (relief) filter. |
+| Erode/Dilate (NukeMax) | [`NukeMax_ErodeDilate`](NODE_REFERENCE.md#nukemax_erodedilate) | Morphological erode/dilate. |
+| Field Blur (NukeMax) | [`NukeMax_FieldBlur`](NODE_REFERENCE.md#nukemax_fieldblur) | Field Blur: pins each carry a blur amount and the amount in between is interpolated (inverse distance) - fake a shallow depth of field or push a background back without a depth map. |
+| Glow (NukeMax) | [`NukeMax_Glow`](NODE_REFERENCE.md#nukemax_glow) | Bloom/Glow: isolate pixels above a brightness threshold, blur them, and add the halo back over the image. |
+| Grain (NukeMax) | [`NukeMax_Grain`](NODE_REFERENCE.md#nukemax_grain) | Synthesise film / digital grain (Nuke Grain). |
+| Matrix (NukeMax) | [`NukeMax_Matrix`](NODE_REFERENCE.md#nukemax_matrix) | Nuke Matrix: convolve every channel with an arbitrary 3x3 or 5x5 kernel you type in. |
+| Median (NukeMax) | [`NukeMax_Median`](NODE_REFERENCE.md#nukemax_median) | Median filter (salt-and-pepper / grain denoise). |
+| MinMax (NukeMax) | [`NukeMax_MinMax`](NODE_REFERENCE.md#nukemax_minmax) | Morphological min / max / range filter (grow or shrink bright regions). |
+| MotionBlur (NukeMax) | [`NukeMax_MotionBlur`](NODE_REFERENCE.md#nukemax_motionblur) | Motion blur by accumulated resampling: linear (angle + distance in pixels), rotational (degrees about a centre) or zoom (scale about a centre). |
+| Path Blur (NukeMax) | [`NukeMax_PathBlur`](NODE_REFERENCE.md#nukemax_pathblur) | Path Blur: strokes say which way things move and every pixel smears along the direction the nearest strokes imply (curved motion blur). |
+| Sharpen (NukeMax) | [`NukeMax_Sharpen`](NODE_REFERENCE.md#nukemax_sharpen) | Unsharp-mask sharpen: amount * (image - blurred), added back. |
+| Soften (NukeMax) | [`NukeMax_Soften`](NODE_REFERENCE.md#nukemax_soften) | Gentle gaussian soften (mix of blurred + original). |
+| ZDefocus (NukeMax) | [`NukeMax_ZDefocus`](NODE_REFERENCE.md#nukemax_zdefocus) | Depth-driven defocus — blur scales with distance from the focal plane (a depth map drives it). |
+
+### 🐺 C2C/🎬 NukeMax/Flow
+
+| Node | id | What it does |
+|---|---|---|
+| Clean Plate Merge | [`NukeMax_CleanPlateMerge`](NODE_REFERENCE.md#nukemax_cleanplatemerge) | Warp a clean plate along the flow chain and merge it under the object mask to remove a moving object from footage. |
+| Compute Optical Flow | [`NukeMax_ComputeOpticalFlow`](NODE_REFERENCE.md#nukemax_computeopticalflow) | Compute forward and backward optical flow plus a forward-backward consistency occlusion mask for an image batch. |
+| Flow Backward Warp | [`NukeMax_FlowBackwardWarp`](NODE_REFERENCE.md#nukemax_flowbackwardwarp) | Backward-warp an image batch using a precomputed flow field in either the forward or backward direction. |
+| Flow Forward Warp | [`NukeMax_FlowForwardWarp`](NODE_REFERENCE.md#nukemax_flowforwardwarp) | Splat-style forward warp of an image batch using the forward flow; also returns the splat weight as a mask. |
+| Flow Occlusion Mask | [`NukeMax_FlowOcclusionMask`](NODE_REFERENCE.md#nukemax_flowocclusionmask) | Extract the occlusion mask from a flow bundle, computing it from forward-backward consistency if missing. |
+| Flow Visualize | [`NukeMax_FlowVisualize`](NODE_REFERENCE.md#nukemax_flowvisualize) | Render a Middlebury-style HSV color visualization of the forward flow vectors. |
+
+### 🐺 C2C/🎬 NukeMax/Generate
+
+| Node | id | What it does |
+|---|---|---|
+| CheckerBoard (NukeMax) | [`NukeMax_CheckerBoard`](NODE_REFERENCE.md#nukemax_checkerboard) | Generate a checkerboard test pattern (size = square size in px). |
+| ColorBars (NukeMax) | [`NukeMax_ColorBars`](NODE_REFERENCE.md#nukemax_colorbars) | Generate SMPTE-style vertical colour bars. |
+| Constant (NukeMax) | [`NukeMax_Constant`](NODE_REFERENCE.md#nukemax_constant) | Generate a solid-colour image at a chosen resolution. |
+| Grid (NukeMax) | [`NukeMax_Grid`](NODE_REFERENCE.md#nukemax_grid) | Generate a grid / graph-paper pattern (line spacing, width, colours). |
+| Noise (NukeMax) | [`NukeMax_Noise`](NODE_REFERENCE.md#nukemax_noise) | Generate uniform/fractal noise (greyscale or RGB), seeded. |
+| Radial (NukeMax) | [`NukeMax_Radial`](NODE_REFERENCE.md#nukemax_radial) | Generate a radial gradient (centre -> edge) — soft vignette / falloff source. |
+| Ramp (NukeMax) | [`NukeMax_Ramp`](NODE_REFERENCE.md#nukemax_ramp) | Generate a linear gradient ramp (horizontal/vertical) between two values. |
+| Rectangle (NukeMax) | [`NukeMax_Rectangle`](NODE_REFERENCE.md#nukemax_rectangle) | Generate a filled rectangle on black (normalised x,y,w,h) — a quick garbage-matte / mask source. |
+| Text (NukeMax) | [`NukeMax_Text`](NODE_REFERENCE.md#nukemax_text) | Burn text onto the image (slate / annotation). |
+| Vignette (NukeMax) | [`NukeMax_Vignette`](NODE_REFERENCE.md#nukemax_vignette) | Radial vignette — darken (or brighten) toward the frame edges. |
+
+### 🐺 C2C/🎬 NukeMax/Geometry
+
+| Node | id | What it does |
+|---|---|---|
+| Depth Warp (C2C) | [`DepthWarpMEC`](NODE_REFERENCE.md#depthwarpmec) | Horizontal parallax warp driven by a depth pass. |
+| Normal → Curvature (C2C) | [`NormalToCurvatureMEC`](NODE_REFERENCE.md#normaltocurvaturemec) | Compute curvature mask from a tangent-space normal pass. |
+| Position Pass Splitter (C2C) | [`PositionPassSplitterMEC`](NODE_REFERENCE.md#positionpasssplittermec) | Split position pass into X/Y/Z masks (auto- or manually-ranged). |
+
+### 🐺 C2C/🎬 NukeMax/HDR
+
+| Node | id | What it does |
+|---|---|---|
+| Generated HDR Decode (log → linear) | [`NukeMax_GeneratedHDRDecode`](NODE_REFERENCE.md#nukemax_generatedhdrdecode) | Decode a model's [0,1] output as a log encoding to get scene-linear HDR - and check that the claim holds. |
+| HDR 360 Panorama (NukeMax) | [`NukeMax_HDR360Generate`](NODE_REFERENCE.md#nukemax_hdr360generate) | Project a source image into an equirectangular HDRI panorama (scene-linear, may exceed 1.0). |
+| HDR Expand Dynamic Range (NukeMax) | [`NukeMax_HDRExpandDynamicRange`](NODE_REFERENCE.md#nukemax_hdrexpanddynamicrange) | Expand SDR to scene-linear HDR by highlight rolloff (output may exceed 1.0). |
+| HDR Exposure Blend (NukeMax) | [`NukeMax_HDRExposureBlend`](NODE_REFERENCE.md#nukemax_hdrexposureblend) | Fuse exposure brackets into scene-linear HDR (output may exceed 1.0). |
+| HDR Float32 Color Correct (NukeMax) | [`NukeMax_HDRFloat32ColorCorrect`](NODE_REFERENCE.md#nukemax_hdrfloat32colorcorrect) | Scene-linear grade with lift/gain/exposure; clamp_output off preserves HDR super-whites. |
+| HDR Highlight Synthesis (NukeMax) | [`NukeMax_HDRHighlightSynthesis`](NODE_REFERENCE.md#nukemax_hdrhighlightsynthesis) | Expand clipped highlights with procedural grain (scene-linear output may exceed 1.0). |
+| HDR Histogram (NukeMax) | [`NukeMax_HDRHistogram`](NODE_REFERENCE.md#nukemax_hdrhistogram) | HDR histogram and stops stats; input may exceed 1.0. |
+| HDR Image To Float32 (NukeMax) | [`NukeMax_HDRImageToFloat32`](NODE_REFERENCE.md#nukemax_hdrimagetofloat32) | Promote images to float32 scene-linear; optional per-frame normalize (HDR values may exceed 1.0). |
+| HDR Shadow/Highlight Recovery (NukeMax) | [`NukeMax_HDRShadowHighlightRecovery`](NODE_REFERENCE.md#nukemax_hdrshadowhighlightrecovery) | Lift shadows and compress super-whites in scene-linear HDR without hard clamp. |
+| HDR Tone Map (NukeMax) | [`NukeMax_HDRToneMap`](NODE_REFERENCE.md#nukemax_hdrtonemap) | Map scene-linear HDR to display-referred SDR [0,1] via filmic or Reinhard operators. |
+
+### 🐺 C2C/🎬 NukeMax/IO
+
+| Node | id | What it does |
+|---|---|---|
+| EXR Channel Router | [`NukeMax_EXRChannelRouter`](NODE_REFERENCE.md#nukemax_exrchannelrouter) | Load a multilayer EXR and auto-route common AOVs into separate outputs: beauty IMAGE, raw depth IMAGE, normalized depth MASK, normal IMAGE, position IMAGE, motion IMAGE, plus a custom CSV channel pick. |
+| EXR Sequence Read (Nuke) | [`NukeMax_EXRSequenceLoad`](NODE_REFERENCE.md#nukemax_exrsequenceload) | Nuke Read: load an EXR sequence (render.####.exr, %04d, or any frame file of the sequence) or a single EXR. |
+| EXR Sequence Write (Nuke) | [`NukeMax_EXRSequenceSave`](NODE_REFERENCE.md#nukemax_exrsequencesave) | Nuke Write: save an IMAGE batch as an EXR sequence (filename %04d → frame numbers) — half/float, all standard compressions. |
+| NukeMax EXR Metadata Reader Pro | [`NukeMax_EXRMetadataReaderPro`](NODE_REFERENCE.md#nukemax_exrmetadatareaderpro) | Reads an EXR's headers WITHOUT decoding pixels: size, display / data window, channels and their types, compression, parts, bit depth, colour information, timecode - JSON, outputs and a summary. |
+| NukeMax EXR Pass Reader | [`NukeMax_EXRPassReader`](NODE_REFERENCE.md#nukemax_exrpassreader) | Loads a multipart / multilayer EXR (or its sequence): the beauty, every pass as one bundle (Shuffle Pass takes any of them), the pass names, and up to four named passes as their own outputs. |
+| NukeMax Handoff (Nuke / Resolve) | [`NukeMax_Handoff`](NODE_REFERENCE.md#nukemax_handoff) | Hands rendered outputs to Nuke and Resolve: re-checks every written file against its manifest, then writes a versioned package - handoff.json (frame range, channels, colour interpretation, OCIO), a Nuke script, an OpenTimelineIO timeline, a contact sheet and the OCIO config. |
+| NukeMax OCIO Read | [`NukeMax_OCIORead`](NODE_REFERENCE.md#nukemax_ocioread) | Reads stills, sequences and video into the OCIO working space: the source space from you, the file's header or the config's file rules (said which), converted to scene_linear or your working space; alpha kept; a native VIDEO of the source clip with its sound. |
+| NukeMax OCIO Write | [`NukeMax_OCIOWrite`](NODE_REFERENCE.md#nukemax_ociowrite) | Writes IMAGE or a native VIDEO through OCIO: from the working space (or your input space) to the output space you type or the config's file rule for the format, then NukeMax Write; the OCIO facts go into the manifest sidecar. |
+| NukeMax Read | [`NukeMax_Read`](NODE_REFERENCE.md#nukemax_read) | Reads stills, numbered sequences and video (EXR, DPX, TIFF, PNG, JPEG, HDR, TGA, BMP, WebP, MOV, MP4, MKV ...): a sequence from one frame or a pattern, frame range and step, missing-frame policy, frame shift, OCIO on read, the video's sound, a contact sheet of the range. |
+| NukeMax Read EXR Pro | [`NukeMax_ReadEXRPro`](NODE_REFERENCE.md#nukemax_readexrpro) | Reads an EXR - a file you upload or pick from the input folder, a whole sequence from one of its frames, or a server path - as scene-linear float (never clamped), its alpha, every layer for Shuffle Pass, and a header / layer report. |
+| NukeMax Write | [`NukeMax_Write`](NODE_REFERENCE.md#nukemax_write) | Writes stills, numbered sequences (EXR, DPX, TIFF, PNG, JPEG) or a movie (ProRes, H.264, FFV1 - what this machine can write) with sound: versioned, never a silent overwrite, atomic, a manifest with SHA-256, the exact files listed. |
+| NukeMax Write EXR Pro | [`NukeMax_WriteEXRPro`](NODE_REFERENCE.md#nukemax_writeexrpro) | Writes EXR frames safely: half / float (data passes stay float), any compression, single part or multipart with passes, OCIO colour conversion, a new version folder by default and overwrite only when asked, atomic writes, a manifest with SHA-256 - and it lists exactly the files it wrote. |
+| ProRes / MP4 Write | [`NukeMax_ProResSave`](NODE_REFERENCE.md#nukemax_proressave) | Export an IMAGE batch as Apple ProRes MOV (422 / 422 HQ / 4444 / 4444 XQ via PyAV prores_ks; 4444 keeps alpha on RGBA input) or H.264 MP4. |
+| Read MultiPass (NukeMax) | [`NukeMax_ReadMultiPass`](NODE_REFERENCE.md#nukemax_readmultipass) | Load all EXR layers into a NUKE_PASSES bundle plus a beauty IMAGE preview and pass list. |
+| Shuffle Pass (NukeMax) | [`NukeMax_ShufflePass`](NODE_REFERENCE.md#nukemax_shufflepass) | Extract one named pass from a NUKE_PASSES bundle as a standard IMAGE. |
+| Video Sequence Load (NukeMax) | [`NukeMax_VideoSequenceLoad`](NODE_REFERENCE.md#nukemax_videosequenceload) | Load frames from a video file (ProRes, H.264, DNxHD, etc.) as an IMAGE batch via PyAV. |
+
+### 🐺 C2C/🎬 NukeMax/IO/Serialize
+
+| Node | id | What it does |
+|---|---|---|
+| Deserialize Audio Features | [`NukeMax_Deserialize_AUDIO_FEATURES`](NODE_REFERENCE.md#nukemax_deserialize_audio_features) | Rebuild a Audio Features from the JSON payload that Serialize Audio Features produced. |
+| Deserialize Deep Image | [`NukeMax_Deserialize_DEEP_IMAGE`](NODE_REFERENCE.md#nukemax_deserialize_deep_image) | Rebuild a Deep Image from the JSON payload that Serialize Deep Image produced. |
+| Deserialize Fft Tensor | [`NukeMax_Deserialize_FFT_TENSOR`](NODE_REFERENCE.md#nukemax_deserialize_fft_tensor) | Rebuild a Fft Tensor from the JSON payload that Serialize Fft Tensor produced. |
+| Deserialize Flow Field | [`NukeMax_Deserialize_FLOW_FIELD`](NODE_REFERENCE.md#nukemax_deserialize_flow_field) | Rebuild a Flow Field from the JSON payload that Serialize Flow Field produced. |
+| Deserialize Light Probe | [`NukeMax_Deserialize_LIGHT_PROBE`](NODE_REFERENCE.md#nukemax_deserialize_light_probe) | Rebuild a Light Probe from the JSON payload that Serialize Light Probe produced. |
+| Deserialize Light Rig | [`NukeMax_Deserialize_LIGHT_RIG`](NODE_REFERENCE.md#nukemax_deserialize_light_rig) | Rebuild a Light Rig from the JSON payload that Serialize Light Rig produced. |
+| Deserialize Material Set | [`NukeMax_Deserialize_MATERIAL_SET`](NODE_REFERENCE.md#nukemax_deserialize_material_set) | Rebuild a Material Set from the JSON payload that Serialize Material Set produced. |
+| Deserialize Mocha Lens | [`NukeMax_Deserialize_MOCHA_LENS`](NODE_REFERENCE.md#nukemax_deserialize_mocha_lens) | Rebuild a Mocha Lens from the JSON payload that Serialize Mocha Lens produced. |
+| Deserialize Mocha Project | [`NukeMax_Deserialize_MOCHA_PROJECT`](NODE_REFERENCE.md#nukemax_deserialize_mocha_project) | Rebuild a Mocha Project from the JSON payload that Serialize Mocha Project produced. |
+| Deserialize Mocha Track | [`NukeMax_Deserialize_MOCHA_TRACK`](NODE_REFERENCE.md#nukemax_deserialize_mocha_track) | Rebuild a Mocha Track from the JSON payload that Serialize Mocha Track produced. |
+| Deserialize Nuke Passes | [`NukeMax_Deserialize_NUKE_PASSES`](NODE_REFERENCE.md#nukemax_deserialize_nuke_passes) | Rebuild a Nuke Passes from the JSON payload that Serialize Nuke Passes produced. |
+| Deserialize Roto Shape | [`NukeMax_Deserialize_ROTO_SHAPE`](NODE_REFERENCE.md#nukemax_deserialize_roto_shape) | Rebuild a Roto Shape from the JSON payload that Serialize Roto Shape produced. |
+| Deserialize Tracking Data | [`NukeMax_Deserialize_TRACKING_DATA`](NODE_REFERENCE.md#nukemax_deserialize_tracking_data) | Rebuild a Tracking Data from the JSON payload that Serialize Tracking Data produced. |
+| Serialize Audio Features | [`NukeMax_Serialize_AUDIO_FEATURES`](NODE_REFERENCE.md#nukemax_serialize_audio_features) | Encode a Audio Features into a JSON payload string so it survives a workflow save and reload. |
+| Serialize Deep Image | [`NukeMax_Serialize_DEEP_IMAGE`](NODE_REFERENCE.md#nukemax_serialize_deep_image) | Encode a Deep Image into a JSON payload string so it survives a workflow save and reload. |
+| Serialize Fft Tensor | [`NukeMax_Serialize_FFT_TENSOR`](NODE_REFERENCE.md#nukemax_serialize_fft_tensor) | Encode a Fft Tensor into a JSON payload string so it survives a workflow save and reload. |
+| Serialize Flow Field | [`NukeMax_Serialize_FLOW_FIELD`](NODE_REFERENCE.md#nukemax_serialize_flow_field) | Encode a Flow Field into a JSON payload string so it survives a workflow save and reload. |
+| Serialize Light Probe | [`NukeMax_Serialize_LIGHT_PROBE`](NODE_REFERENCE.md#nukemax_serialize_light_probe) | Encode a Light Probe into a JSON payload string so it survives a workflow save and reload. |
+| Serialize Light Rig | [`NukeMax_Serialize_LIGHT_RIG`](NODE_REFERENCE.md#nukemax_serialize_light_rig) | Encode a Light Rig into a JSON payload string so it survives a workflow save and reload. |
+| Serialize Material Set | [`NukeMax_Serialize_MATERIAL_SET`](NODE_REFERENCE.md#nukemax_serialize_material_set) | Encode a Material Set into a JSON payload string so it survives a workflow save and reload. |
+| Serialize Mocha Lens | [`NukeMax_Serialize_MOCHA_LENS`](NODE_REFERENCE.md#nukemax_serialize_mocha_lens) | Encode a Mocha Lens into a JSON payload string so it survives a workflow save and reload. |
+| Serialize Mocha Project | [`NukeMax_Serialize_MOCHA_PROJECT`](NODE_REFERENCE.md#nukemax_serialize_mocha_project) | Encode a Mocha Project into a JSON payload string so it survives a workflow save and reload. |
+| Serialize Mocha Track | [`NukeMax_Serialize_MOCHA_TRACK`](NODE_REFERENCE.md#nukemax_serialize_mocha_track) | Encode a Mocha Track into a JSON payload string so it survives a workflow save and reload. |
+| Serialize Nuke Passes | [`NukeMax_Serialize_NUKE_PASSES`](NODE_REFERENCE.md#nukemax_serialize_nuke_passes) | Encode a Nuke Passes into a JSON payload string so it survives a workflow save and reload. |
+| Serialize Roto Shape | [`NukeMax_Serialize_ROTO_SHAPE`](NODE_REFERENCE.md#nukemax_serialize_roto_shape) | Encode a Roto Shape into a JSON payload string so it survives a workflow save and reload. |
+| Serialize Tracking Data | [`NukeMax_Serialize_TRACKING_DATA`](NODE_REFERENCE.md#nukemax_serialize_tracking_data) | Encode a Tracking Data into a JSON payload string so it survives a workflow save and reload. |
+
+### 🐺 C2C/🎬 NukeMax/Keying
+
+| Node | id | What it does |
+|---|---|---|
+| Chroma Keyer (NukeMax) | [`NukeMax_ChromaKeyer`](NODE_REFERENCE.md#nukemax_chromakeyer) | Screen-colour difference keyer with softness and despill. |
+| Color Key (NukeMax) | [`NukeMax_ColorKey`](NODE_REFERENCE.md#nukemax_colorkey) | Matte from a colour range: RGB distance to a picked colour with tolerance and a distance-field feather (port of Detonate Mask From Color). |
+| Cryptomatte (NukeMax) | [`NukeMax_Cryptomatte`](NODE_REFERENCE.md#nukemax_cryptomatte) | Pull an ID matte for named objects/materials out of a Cryptomatte EXR (port of Detonate Cryptomatte Extract). |
+| Despill (NukeMax) | [`NukeMax_Despill`](NODE_REFERENCE.md#nukemax_despill) | Suppress green/blue screen spill: limit the screen channel to max (default) or average of the other two. |
+| Difference (NukeMax) | [`NukeMax_Difference`](NODE_REFERENCE.md#nukemax_difference) | Difference keyer: matte = where image differs from a clean plate (/img-plate/), with gain + threshold. |
+| Edge Defringe (NukeMax) | [`NukeMax_EdgeDefringe`](NODE_REFERENCE.md#nukemax_edgedefringe) | Clean halos, fringes and screen spill on alpha edges: erode-matte colour extend, edge colour suppress, premult fix (port of Detonate Edge Defringe). |
+| HueKeyer (NukeMax) | [`NukeMax_HueKeyer`](NODE_REFERENCE.md#nukemax_huekeyer) | Pull a matte from a hue range with a saturation floor — the fast way to isolate 'everything green' or 'that red jacket' without a screen. |
+| Keyer (NukeMax) | [`NukeMax_Keyer`](NODE_REFERENCE.md#nukemax_keyer) | Luminance/channel keyer: build a matte from a value range with soft edges. |
+| Premult (NukeMax) | [`NukeMax_Premult`](NODE_REFERENCE.md#nukemax_premult) | Premultiply: multiply RGB by an alpha matte (straight → premultiplied), as required before a Merge (over). |
+| Trimap Generate (NukeMax) | [`NukeMax_TrimapGenerate`](NODE_REFERENCE.md#nukemax_trimapgenerate) | Trimap (1 = foreground, 0 = background, 0.5 = unknown) from a matte, for matting and inpainting models (port of Detonate TriMap Generator). |
+| Unpremult (NukeMax) | [`NukeMax_Unpremult`](NODE_REFERENCE.md#nukemax_unpremult) | Unpremultiply: divide RGB by an alpha matte (premultiplied → straight) so colour ops act on un-darkened edges. |
+
+### 🐺 C2C/🎬 NukeMax/Lens
+
+| Node | id | What it does |
+|---|---|---|
+| Anamorphic Streaks (NukeMax) | [`NukeMax_AnamorphicStreaks`](NODE_REFERENCE.md#nukemax_anamorphicstreaks) | Anamorphic lens streaks (Nuke 'Streak' / glint look): highlights above the threshold are smeared by cascaded exponential 1-D blurs, tinted and added back. |
+| Chromatic Aberration (NukeMax) | [`NukeMax_ChromaticAberration`](NODE_REFERENCE.md#nukemax_chromaticaberration) | Lateral chromatic aberration: scales R, G and B radially about the optical centre by separate amounts (colour fringes toward the edges). |
+| Lens Blur (NukeMax) | [`NukeMax_LensBlur`](NODE_REFERENCE.md#nukemax_lensblur) | Camera lens blur: aperture-shaped bokeh (disc or N-blade polygon, rotatable), highlight boost so speculars bloom into bright bokeh, optional chromatic fringe. |
+| Lens Dirt (NukeMax) | [`NukeMax_LensDirt`](NODE_REFERENCE.md#nukemax_lensdirt) | Lens dirt on the front element: procedural dust specks and smudges (deterministic by seed), revealed by the plate's blurred highlights. |
+| Lens Flare (NukeMax) | [`NukeMax_LensFlare`](NODE_REFERENCE.md#nukemax_lensflare) | Procedural lens flare: core glow, starburst rays, anamorphic streak, ghost trail along the light-to-centre axis and a halo ring. |
+| STMap Apply (Lens Distortion) | [`NukeMax_STMapApply`](NODE_REFERENCE.md#nukemax_stmapapply) | Apply a Nuke-style STMap to an IMAGE. |
+| STMap Identity | [`NukeMax_STMapIdentity`](NODE_REFERENCE.md#nukemax_stmapidentity) | Build an identity STMap at the given resolution (R=U, G=V, B=0). |
+| STMap Invert | [`NukeMax_STMapInvert`](NODE_REFERENCE.md#nukemax_stmapinvert) | Numerically invert an STMap (e.g. |
+
+### 🐺 C2C/🎬 NukeMax/Merge
+
+| Node | id | What it does |
+|---|---|---|
+| Dissolve (NukeMax) | [`NukeMax_Dissolve`](NODE_REFERENCE.md#nukemax_dissolve) | Cross-dissolve between A and B by 'which' (0 = A, 1 = B). |
+| Keymix (NukeMax) | [`NukeMax_Keymix`](NODE_REFERENCE.md#nukemax_keymix) | Keymix: A where mask=1, B where mask=0 (A*mask + B*(1-mask)). |
+| Light Wrap (NukeMax) | [`NukeMax_LightWrap`](NODE_REFERENCE.md#nukemax_lightwrap) | Nuke-style Light Wrap: the background is box-blurred and added to the foreground inside the soft inner edge of its alpha, then the foreground goes over the background. |
+| Merge (NukeMax) | [`NukeMax_Merge`](NODE_REFERENCE.md#nukemax_merge) | Nuke Merge: A merged with B by the chosen operation (over, under, atop, in, out, mask, stencil, plus, minus, from, multiply, screen, overlay, difference, max, min, average, divide, conjoint / disjoint over, ...). |
+| Switch (NukeMax) | [`NukeMax_Switch`](NODE_REFERENCE.md#nukemax_switch) | Pass through input A or B selected by 'which' (0 = A, 1 = B). |
+| ZMerge (NukeMax) | [`NukeMax_ZMerge`](NODE_REFERENCE.md#nukemax_zmerge) | Nuke ZMerge: merge two renders by depth - at every pixel the closer one wins. |
+
+### 🐺 C2C/🎬 NukeMax/Metadata
+
+| Node | id | What it does |
+|---|---|---|
+| Frame Range Router (C2C) | [`FrameRangeRouterMEC`](NODE_REFERENCE.md#framerangeroutermec) | Slice a video batch by [start:end:step]. |
+| Metadata Writer (C2C) | [`MetadataWriterMEC`](NODE_REFERENCE.md#metadatawritermec) | Write a JSON sidecar; pass the image through. |
+| Shot Metadata Reader (C2C) | [`ShotMetadataNodeMEC`](NODE_REFERENCE.md#shotmetadatanodemec) | Read a shot.json descriptor; missing fields return empty defaults. |
+
+### 🐺 C2C/🎬 NukeMax/Mocha
+
+| Node | id | What it does |
+|---|---|---|
+| Mocha — Apply / Remove Lens Distortion | [`NukeMax_MochaApplyLens`](NODE_REFERENCE.md#nukemax_mochaapplylens) | Apply or remove Mocha-estimated lens distortion to an IMAGE batch (Brown-Conrady model). |
+| Mocha — Apply Tracking (Warp) | [`NukeMax_MochaApplyTracking`](NODE_REFERENCE.md#nukemax_mochaapplytracking) | Warp the source IMAGE batch onto the tracked plane defined by a MOCHA_TRACK. |
+| Mocha — Import (Auto: paste / upload) | [`NukeMax_MochaImportAuto`](NODE_REFERENCE.md#nukemax_mochaimportauto) | One importer for Mocha/Nuke tracking exports: paste the .nk text OR upload a file. |
+| Mocha — Import Corner Pin (file path) | [`NukeMax_MochaImportCornerPin`](NODE_REFERENCE.md#nukemax_mochaimportcornerpin) | Load a Mocha Pro corner-pin tracking export (.nk Nuke or ASCII .txt) into a MOCHA_TRACK socket. |
+| Mocha — Import Corner Pin (paste / upload) | [`NukeMax_MochaImportCornerPinPaste`](NODE_REFERENCE.md#nukemax_mochaimportcornerpinpaste) | Paste Mocha's tracking data straight from the clipboard: supports Mocha Pro's 'Copy to Clipboard' After Effects Keyframe Data (Corner Pin AND CC Power Pin), the Nuke .nk CornerPin2D export, and plain ASCII 'frame x1 y1 … x4 y4' rows. |
+| Mocha — Import Lens Calibration | [`NukeMax_MochaImportLens`](NODE_REFERENCE.md#nukemax_mochaimportlens) | Load a Mocha Pro lens calibration export (key/value .txt) into a MOCHA_LENS socket. |
+| Mocha — Import Shapes → MASK (file path) | [`NukeMax_MochaImportShapesAsMask`](NODE_REFERENCE.md#nukemax_mochaimportshapesasmask) | Load a Mocha Pro Shape Data export (.nk) and rasterize all contained shapes to a per-frame MASK batch. |
+| Mocha — Import Shapes → MASK (paste / upload) | [`NukeMax_MochaImportShapesAsMaskPaste`](NODE_REFERENCE.md#nukemax_mochaimportshapesasmaskpaste) | Mocha shape → MASK. |
+| Mocha — Import Transform (file path) | [`NukeMax_MochaImportTransform`](NODE_REFERENCE.md#nukemax_mochaimporttransform) | Load a Mocha Pro transform tracking export (.nk Transform/Tracker4 or ASCII frame/tx/ty/rot/sx/sy) as MOCHA_TRACK. |
+| Mocha — Import Transform (paste / upload) | [`NukeMax_MochaImportTransformPaste`](NODE_REFERENCE.md#nukemax_mochaimporttransformpaste) | Same as Mocha Import Transform, but accepts the .nk export pasted directly into the text box OR uploaded via the Upload .nk button. |
+| Mocha — Invert Track (Stabilize) | [`NukeMax_MochaInvertTrack`](NODE_REFERENCE.md#nukemax_mochainverttrack) | Invert a MOCHA_TRACK so applying it stabilizes the plate (locks the tracked plane). |
+| Mocha — Open .mocha Project | [`NukeMax_MochaImportProject`](NODE_REFERENCE.md#nukemax_mochaimportproject) | Open a Mocha Pro .mocha project (zipped XML) and extract canvas size, fps, and a layer/shape/track summary. |
+
+### 🐺 C2C/🎬 NukeMax/NkScript
+
+| Node | id | What it does |
+|---|---|---|
+| NkScript Parse (NukeMax) | [`NukeMax_NkScriptParse`](NODE_REFERENCE.md#nukemax_nkscriptparse) | Parse a Nuke-style text block (.nk syntax) and emit a JSON description of the encoded subgraph. |
+| NkScript Serialize (NukeMax) | [`NukeMax_NkScriptSerialize`](NODE_REFERENCE.md#nukemax_nkscriptserialize) | Convert a JSON subgraph description (same shape produced by NkScriptParse) into Nuke-style text. |
+
+### 🐺 C2C/🎬 NukeMax/PlateTools
+
+| Node | id | What it does |
+|---|---|---|
+| Clean Plate Extractor (C2C) | [`CleanPlateExtractorMEC`](NODE_REFERENCE.md#cleanplateextractormec) | Median across a batch (with optional mask exclusion) → clean plate. |
+| Difference Matte (C2C) | [`DifferenceMatteMEC`](NODE_REFERENCE.md#differencemattemec) | Difference matte: /a-b/ → MASK with threshold + softness. |
+| Flow-Warp Ornament Comp (NukeMax) | [`NukeMax_FlowWarpOrnamentComp`](NODE_REFERENCE.md#nukemax_flowwarpornamentcomp) | Moved-geometry ornaments (Varanasi doc A4, scenario 2): beads / threads / wounds sat on a body that changed shape, so pasting the original pixels back gives double or floating beads. |
+| Grain Match (C2C) | [`GrainMatchMEC`](NODE_REFERENCE.md#grainmatchmec) | Extract grain from a reference plate and re-apply it to target. |
+| Plate Grain Match, Masked (NukeMax) | [`NukeMax_PlateGrainMatchMasked`](NODE_REFERENCE.md#nukemax_plategrainmatchmasked) | Re-grain a generated subject to match the camera plate: the plate's grain (per channel and brightness, measured robustly on smooth ring pixels) is added INSIDE the mask only, fresh every frame and mostly common to R, G, B like real grain - the background keeps its own grain, never doubled. |
+| Plate Stabilizer (C2C) | [`PlateStabilizerMEC`](NODE_REFERENCE.md#platestabilizermec) | Stabilize a video batch to frame 0 (or smooth the camera path) via ORB+affine (cv2) or FFT translation; optional HDR-safe detection. |
+| Two-Shot Pass Comp (NukeMax) | [`NukeMax_TwoShotPassComp`](NODE_REFERENCE.md#nukemax_twoshotpasscomp) | Back-to-front two-shot composite (Varanasi doc section 2): pass 1 = the BACKGROUND character, pass 2 = the FOREGROUND character over it (pass 1 is held out under pass 2). |
+
+### 🐺 C2C/🎬 NukeMax/Relight
+
+| Node | id | What it does |
+|---|---|---|
+| 3-Point Relight | [`NukeMax_ThreePointRelight`](NODE_REFERENCE.md#nukemax_threepointrelight) | Relight a MATERIAL_SET with a LIGHT_RIG using a Lambert+Phong shader and optional Reinhard tonemap; optionally add image-based light from an environment (a chrome-ball photo unwrapped by HDR 360 Generate, or an HDRI). |
+| Light Probe Estimator | [`NukeMax_LightProbeEstimator`](NODE_REFERENCE.md#nukemax_lightprobeestimator) | Estimate an HDR equirectangular light probe by dividing the image by albedo and binning radiance by surface normal. |
+| Light Probe → EXR | [`NukeMax_LightProbeToEXR`](NODE_REFERENCE.md#nukemax_lightprobetoexr) | Write a LIGHT_PROBE to a 32-bit float EXR file (or .npy fallback) for use in external DCC apps. |
+| Light Rig Builder | [`NukeMax_LightRigBuilder`](NODE_REFERENCE.md#nukemax_lightrigbuilder) | Build a LIGHT_RIG from a JSON state or key/fill/rim parameters with a global ambient term. |
+| Material Decomposer (Heuristic) | [`NukeMax_MaterialDecomposerHeuristic`](NODE_REFERENCE.md#nukemax_materialdecomposerheuristic) | Heuristic albedo/normal/depth/roughness decomposition from a single image, using local-mean albedo and luminance gradients. |
+| Material Decomposer (Models) | [`NukeMax_MaterialDecomposerModels`](NODE_REFERENCE.md#nukemax_materialdecomposermodels) | Model-backed material decomposition (Marigold/StableNormal); falls back to heuristic decomposer if weights are unavailable. |
+| ReLight 2D (Light Paint) | [`NukeMax_ReLight2D`](NODE_REFERENCE.md#nukemax_relight2d) | Creates realistic lighting effects with multiple light sources, colored lights, and 3D lighting simulation with subject occlusion |
+
+### 🐺 C2C/🎬 NukeMax/Render
+
+| Node | id | What it does |
+|---|---|---|
+| Depth-of-Field Mask (C2C) | [`DepthOfFieldMaskMEC`](NODE_REFERENCE.md#depthoffieldmaskmec) | Convert depth pass → CoC mask (defocus alpha) and in-focus mask. |
+| Merge Render Passes (C2C) | [`MergeRenderPassesMEC`](NODE_REFERENCE.md#mergerenderpassesmec) | Composite beauty + auxiliary render passes. |
+
+### 🐺 C2C/🎬 NukeMax/Roto
+
+| Node | id | What it does |
+|---|---|---|
+| Roto Keyframe Interp | [`NukeMax_RotoKeyframeInterp`](NODE_REFERENCE.md#nukemax_rotokeyframeinterp) | Interpolate sparse-keyframe roto data to a dense per-frame ROTO_SHAPE using smoothstep tweening between keyframes. |
+| Roto Shape From File | [`NukeMax_RotoShapeFromFile`](NODE_REFERENCE.md#nukemax_rotoshapefromfile) | Load a ROTO_SHAPE from a JSON file on disk using the same schema as the spline editor. |
+| Roto Shape Renderer | [`NukeMax_RotoShapeRenderer`](NODE_REFERENCE.md#nukemax_rotoshaperenderer) | Rasterize a ROTO_SHAPE to a per-frame mask with optional flow-driven directional motion blur. |
+| Roto Shape Stack | [`NukeMax_RotoShapeStack`](NODE_REFERENCE.md#nukemax_rotoshapestack) | Composite up to 6 animated ROTO_SHAPE inputs into a single MASK. |
+| Roto Shape → AI Tracker | [`NukeMax_RotoShapeToAITracker`](NODE_REFERENCE.md#nukemax_rotoshapetoaitracker) | Propagate a frame-0 roto shape across a frame batch using a flow field or per-vertex NCC tracking. |
+| Roto Shape → Diffusion Guidance | [`NukeMax_RotoShapeToDiffusionGuidance`](NODE_REFERENCE.md#nukemax_rotoshapetodiffusionguidance) | Convert a roto shape into hard, soft, and latent-resolution masks plus SAM-style box+point prompts as JSON. |
+| Roto Spline Editor | [`NukeMax_RotoSplineEditor`](NODE_REFERENCE.md#nukemax_rotosplineeditor) | Parse a JSON spline state from the interactive bezier editor into a ROTO_SHAPE on the given canvas. |
+
+### 🐺 C2C/🎬 NukeMax/Time
+
+| Node | id | What it does |
+|---|---|---|
+| FrameHold (NukeMax) | [`NukeMax_FrameHold`](NODE_REFERENCE.md#nukemax_framehold) | Nuke FrameHold: freeze one frame of an image batch and repeat it. |
+| Retime (NukeMax) | [`NukeMax_Retime`](NODE_REFERENCE.md#nukemax_retime) | Nuke Retime / OFlow on a clip (batch = frames): plays the input range at 'speed' (0.5 = slow motion with twice the frames, 2 = twice as fast). |
+| Time Offset (NukeMax) | [`NukeMax_TimeOffset`](NODE_REFERENCE.md#nukemax_timeoffset) | Nuke TimeOffset on a clip (batch = frames): output frame t shows input frame t - offset. |
+
+### 🐺 C2C/🎬 NukeMax/Transform
+
+| Node | id | What it does |
+|---|---|---|
+| AppendClip (NukeMax) | [`NukeMax_AppendClip`](NODE_REFERENCE.md#nukemax_appendclip) | Concatenate two image batches along the frame (batch) axis — A then B. |
+| ContactSheet (NukeMax) | [`NukeMax_ContactSheet`](NODE_REFERENCE.md#nukemax_contactsheet) | Lay every image in the batch out into a single rows×cols contact sheet. |
+| CornerPin (NukeMax) | [`NukeMax_CornerPin`](NODE_REFERENCE.md#nukemax_cornerpin) | 4-corner perspective pin: map the image corners to (x,y) destinations (normalised 0..1). |
+| Crop (NukeMax) | [`NukeMax_Crop`](NODE_REFERENCE.md#nukemax_crop) | Crop a rectangular region (x,y,width,height); optionally keep the canvas size (black outside) instead of shrinking. |
+| GridWarp (NukeMax) | [`NukeMax_GridWarp`](NODE_REFERENCE.md#nukemax_gridwarp) | Mesh warp: move control points of a grid and the image follows, piecewise-affine per cell (port of Detonate GridWarp). |
+| IDisplace (NukeMax) | [`NukeMax_IDisplace`](NODE_REFERENCE.md#nukemax_idisplace) | IDistort-style warp: shift each pixel by a UV vector map (R = x, G = y) times a pixel scale (port of Detonate Displacement Map). |
+| Lens Distortion (NukeMax) | [`NukeMax_LensDistortion`](NODE_REFERENCE.md#nukemax_lensdistortion) | Apply or remove Brown-Conrady radial lens distortion (k1 barrel/pincushion, k2 corners) about an optical centre; also outputs the ST-map (R=U, G=V) for NukeMax STMap Apply / Nuke STMap. |
+| Mirror (NukeMax) | [`NukeMax_Mirror`](NODE_REFERENCE.md#nukemax_mirror) | Flop (mirror horizontal) and/or Flip (mirror vertical). |
+| PAR Desqueeze (anamorphic → square px) | [`NukeMax_PARDesqueeze`](NODE_REFERENCE.md#nukemax_pardesqueeze) | Anamorphic plate → SQUARE pixels for AI processing (Nuke: 4448x3840 @ PAR 1.7266 → 7680x3840 at 2:1). |
+| PAR Resqueeze (back to plate) | [`NukeMax_PARResqueeze`](NODE_REFERENCE.md#nukemax_parresqueeze) | Square-pixel AI output → the plate's original pixel dimensions (reapply PAR in Nuke's format). |
+| Position (NukeMax) | [`NukeMax_Position`](NODE_REFERENCE.md#nukemax_position) | Integer pixel translate (no interpolation), with black / wrap edges (Nuke Position). |
+| Reformat (NukeMax) | [`NukeMax_Reformat`](NODE_REFERENCE.md#nukemax_reformat) | Nuke-style Reformat: fit (letterbox), fill (crop), width, height, or explicit distort. |
+| Tile (NukeMax) | [`NukeMax_Tile`](NODE_REFERENCE.md#nukemax_tile) | Tile / repeat the image in a grid (columns x rows). |
+| Transform (NukeMax) | [`NukeMax_Transform`](NODE_REFERENCE.md#nukemax_transform) | 2D Transform: translate (px), rotate (deg), scale, around a center, with a chosen filter. |
+
+### 🐺 C2C/🎬 NukeMax/Utils
+
+| Node | id | What it does |
+|---|---|---|
+| Universal Reroute / Dot (NukeMax) | [`UniversalRerouteMEC`](NODE_REFERENCE.md#universalreroutemec) | Drop onto any connection to reroute it. |
+
+### 🐺 C2C/🎬 NukeMax/Viewer
+
+| Node | id | What it does |
+|---|---|---|
+| NukeMax Viewer Pro | [`NukeMax_ViewerPro`](NODE_REFERENCE.md#nukemax_viewerpro) | A professional viewer on the node: fit / 100% / zoom / pan, R G B A luma, exposure in stops, gamma, gain, checkerboard alpha, exact pixel values, timeline with timecode. |
+| Viewer (NukeMax) | [`NukeMax_Viewer`](NODE_REFERENCE.md#nukemax_viewer) | Preview an IMAGE with Nuke-style channel isolation (R G B A L, M = matte overlay), gain, gamma and an optional mask overlay. |
+
 ## Node groups
 
 Organised by source file under `nukemax/nodes/`. Counts are exact; class names listed for traceability.
