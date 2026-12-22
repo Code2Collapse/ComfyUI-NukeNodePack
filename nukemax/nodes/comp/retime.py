@@ -12,6 +12,7 @@ from ...core import flow as nflow
 from ...utils.resilience import resilient
 from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 _MODES = ("nearest", "blend", "motion")
 _TW_MAX_FRAMES = 100_000   # a mistyped last key must not ask for millions of frames
@@ -201,6 +202,7 @@ class Retime:
         method = "none"
         pair_key, pair = None, None                  # only the current neighbour pair's flow is kept
         for p in pos:
+            _c2c_check_interrupt()
             lo = int(math.floor(p + 1e-9))
             fr = p - lo
             if fr < 1e-6 or lo + 1 >= n:

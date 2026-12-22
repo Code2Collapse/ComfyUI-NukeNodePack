@@ -20,6 +20,7 @@ import torch
 import torch.nn.functional as F
 from PIL import Image, ImageDraw, ImageFont
 from ..._tensor_util import reflect_pad
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 # SciPy does the mask blur, the rim-light distance transform and the occlusion
 # smoothing. It is guarded because NukeMax's aggregator catches an import
@@ -954,6 +955,7 @@ class ReLight(io.ComfyNode):
 
         # --- Process Each Light Source ---
         for light in light_sources:
+            _c2c_check_interrupt()
             logger.debug(f"\nProcessing Light Source {light['id']}...")
 
             # --- Create Base Light Masks (position-only, shared across the batch) ---

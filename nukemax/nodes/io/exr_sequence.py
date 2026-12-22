@@ -311,6 +311,7 @@ class EXRSequenceLoad:
         frame_set = set(frames)
         tensors, last_good, ref_shape = [], None, None
         for i in wanted:
+            _c2c_check_interrupt()
             if i in frame_set:
                 last_good = _load_exr_frame(template % i)
                 ref_shape = ref_shape or last_good.shape[1:]

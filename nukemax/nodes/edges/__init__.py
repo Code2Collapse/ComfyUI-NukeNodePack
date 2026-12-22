@@ -11,6 +11,7 @@ from ...utils.resilience import resilient
 from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
 from ..._tensor_util import reflect_pad
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 
 def _mask_to_bchw(m: torch.Tensor) -> torch.Tensor:
@@ -127,6 +128,7 @@ def _matte_control_pre(mask, erode_dilate, blur):
                            "installed in this Python. Set both to 0 or install opencv-python.") from exc
     frames = []
     for b in range(mask.shape[0]):
+        _c2c_check_interrupt()
         m = mask[b].detach().cpu().float().numpy()
         if abs(erode_dilate) > 0.01:
             m = _mc_erode_dilate(m, erode_dilate)

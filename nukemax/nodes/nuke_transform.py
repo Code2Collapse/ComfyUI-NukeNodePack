@@ -25,6 +25,7 @@ import torch.nn.functional as F
 from .._is_changed_util import hash_args_and_kwargs
 from ._comp_linear import parse_floats, require_image
 from .._tensor_util import reflect_pad
+from .._interrupt_check import check as _c2c_check_interrupt
 
 _FILTERS = ("bilinear", "nearest", "bicubic")
 _EDGES = ("black", "edge", "reflection")
@@ -101,6 +102,7 @@ class MotionBlur:
         acc = torch.zeros_like(x)
 
         for t in ts:
+            _c2c_check_interrupt()
             if type == "linear":
                 d = float(distance) * t
                 rad = math.radians(float(angle))

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import torch
 import torch.nn.functional as F
+from .._interrupt_check import check as _c2c_check_interrupt
 
 
 def eval_cubic_bezier(p0: torch.Tensor, p1: torch.Tensor, p2: torch.Tensor, p3: torch.Tensor, n_samples: int) -> torch.Tensor:
@@ -81,6 +82,7 @@ def rasterize_polygon_sdf(
     ys = torch.arange(H, device=device, dtype=dtype)
 
     for t in range(T):
+        _c2c_check_interrupt()
         f = float(feather) if not isinstance(feather, torch.Tensor) else float(feather[t].item())
         a_t, b_t, ab_t, l2_t = a[t], b[t], ab[t], ab_len2[t]
 

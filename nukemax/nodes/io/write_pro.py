@@ -25,6 +25,7 @@ import numpy as np
 from . import _safe_write as SW
 from .write_exr_pro import COMPRESSIONS as EXR_COMPRESSIONS
 from .write_exr_pro import NukeMax_WriteEXRPro
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 NAME = "NukeMax Write"
 SCHEMA = "nukemax.write/1"
@@ -342,6 +343,7 @@ class NukeMax_Write:
                 raise WriteError(f"{NAME}: {exc}") from exc
             try:
                 for k in range(0, n, 16):                    # bounded memory: 16 frames per call
+                    _c2c_check_interrupt()
                     chunk = image[k:k + 16, ..., :3].float().cpu().numpy()
                     report["nan"] += int(np.isnan(chunk).sum())
                     report["clipped"] += int(((chunk < 0) | (chunk > 1)).sum())

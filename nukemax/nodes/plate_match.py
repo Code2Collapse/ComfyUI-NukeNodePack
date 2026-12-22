@@ -22,6 +22,7 @@ from ..utils.resilience import resilient
 from .._tensor_util import require_image_bhwc
 from .._is_changed_util import hash_args_and_kwargs
 from ._comp_linear import join_rgb_alpha, split_rgb_alpha
+from .._interrupt_check import check as _c2c_check_interrupt
 
 MIN_RING_PX = 200
 SOFT = 0.01                     # any mask value above this counts as subject (soft feathered edges are subject)
@@ -361,6 +362,7 @@ class PlateGrainMatchMasked:
         cn, pn = _np_rgb(comp), _np_rgb(plate)
         nlfs = []
         for t in range(b):
+            _c2c_check_interrupt()
             p = pn[0 if pb == 1 else t]
             sel = ring_from(m[t], int(ring_inner_px), int(ring_outer_px)) > 0.5
             if sel.sum() < MIN_RING_PX:
@@ -377,6 +379,7 @@ class PlateGrainMatchMasked:
         curves = _smooth(_interp_params(curves), 5)
         out, grain_img, rep = np.empty_like(cn), np.zeros_like(cn), []
         for t in range(b):
+            _c2c_check_interrupt()
             sig_curve = curves[t].reshape(16, 3)
             rng = np.random.default_rng(np.random.SeedSequence([int(seed), t]))
             common = rng.standard_normal((h, w, 1))
@@ -473,6 +476,7 @@ class TwoShotPassComp:
         notes = []
         mix = float(poisson_mix)
         for t in range(b):
+            _c2c_check_interrupt()
             f1, f2 = _feather(m1[t], feather_px), _feather(m2[t], feather_px)
             # pass 1 over the plate with ITS OWN matte, then pass 2 over that: the holdout is applied once, by the
             # over (agy review #1: applying (1 - f2) to pass 1 as well leaked plate on the overlap edge)
@@ -562,6 +566,7 @@ class FlowWarpOrnamentComp:
         gn, pn = _np_rgb(generated), _np_rgb(plate)
         out, wm, vis = np.empty_like(gn), np.empty_like(om), np.empty_like(gn)
         for t in range(b):
+            _c2c_check_interrupt()
             flow = dis_flow(pn[t] @ LUMA, gn[t] @ LUMA, flow_quality)
             orn = backward_warp(pn[t], flow)
             m = np.clip(backward_warp(om[t], flow), 0.0, 1.0)

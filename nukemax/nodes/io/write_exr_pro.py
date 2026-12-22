@@ -44,6 +44,7 @@ _STRUCTURAL = {"channels", "compression", "datawindow", "displaywindow", "lineor
 from . import _safe_write as SW  # noqa: E402 - the shared safe-write core (also NukeMax Write)
 from ._safe_write import (  # noqa: E402
     WriteError, clean_name, display_path, frame_file, next_version, parse_frames)
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 _sha256 = SW.sha256
 
@@ -258,6 +259,7 @@ class NukeMax_WriteEXRPro:
         written = []
         try:
             for i, frame in enumerate(frames):
+                _c2c_check_interrupt()
                 rgb = image[i:i + 1, ..., :3].float()
                 if conv:
                     rgb = conv(rgb)

@@ -15,6 +15,7 @@ from ...utils.resilience import resilient
 from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
 from ..._tensor_util import reflect_pad
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 _LUMA = (0.2126, 0.7152, 0.0722)
 
@@ -538,6 +539,7 @@ class Glow:
             tot = sum(ws) or 1.0
             acc = None
             for i, w in enumerate(ws):
+                _c2c_check_interrupt()
                 if w <= 0.0:
                     continue
                 b = _blur(bright, min(1024, int(size) * (2 ** i))) * (w / tot)

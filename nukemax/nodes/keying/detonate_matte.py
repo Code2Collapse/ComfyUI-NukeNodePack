@@ -440,6 +440,7 @@ class TrimapGenerate:
             raise ValueError(f"Trimap Generate: mask must be [B,H,W]; got shape {tuple(mask.shape)}.")
         tris, prevs = [], []
         for b in range(mask.shape[0]):
+            _c2c_check_interrupt()
             t = _det_trimap_one(mask[b].float().cpu().numpy(), foreground_threshold, background_threshold,
                                 unknown_width, unknown_mode)
             tris.append(torch.from_numpy(t))
@@ -472,6 +473,7 @@ def _det_feather_mask(mask: torch.Tensor, feather: float) -> torch.Tensor:
     aa = 4
     out = []
     for i in range(B):
+        _c2c_check_interrupt()
         m = mask[i].cpu().numpy()
         m = cv2.resize(m, (W * aa, H * aa), interpolation=cv2.INTER_LINEAR)
         if feather > 0.1:

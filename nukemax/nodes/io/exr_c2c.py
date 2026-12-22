@@ -16,6 +16,7 @@ from typing import Any
 
 import numpy as np
 import torch
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 logger = logging.getLogger("nukemax.exr_c2c")
 
@@ -275,6 +276,7 @@ def save_path(image: torch.Tensor, file_path: str, half_float: bool = True, comp
     if not ext:
         ext = ".exr"
     for i in range(B):
+        _c2c_check_interrupt()
         out_path = file_path if B == 1 else f"{stem}_{i + 1:04d}{ext}"
         rgb = image[i].cpu().numpy().astype(np.float32)
         extra = {}

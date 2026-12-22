@@ -22,6 +22,7 @@ import torch.nn.functional as F
 from ...utils.resilience import resilient
 from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 # ───────────────────────── Detonate: ZMerge ─────────────────────────
 
@@ -304,6 +305,7 @@ def line_blur(img, flow_px, taps):
         return img
     acc = torch.zeros_like(img)
     for k in range(taps):
+        _c2c_check_interrupt()
         t = k / (taps - 1) - 0.5
         acc += F.grid_sample(img, base + t * flow, mode="bilinear", padding_mode="border", align_corners=True)
     return acc / taps

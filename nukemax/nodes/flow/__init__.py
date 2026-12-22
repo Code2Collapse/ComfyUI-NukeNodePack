@@ -14,6 +14,7 @@ from ...utils.resilience import resilient
 from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
 from ..._tensor_util import reflect_pad
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 
 def _farneback_like_flow(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
@@ -107,6 +108,7 @@ class ComputeOpticalFlow:
             bwd = []
             ynp = (y.squeeze(1) * 255).clamp(0, 255).byte().cpu().numpy()
             for t in range(B - 1):
+                _c2c_check_interrupt()
                 f = cv2.calcOpticalFlowFarneback(ynp[t], ynp[t + 1], None, 0.5, 3, 15, 3, 5, 1.2, 0)
                 b = cv2.calcOpticalFlowFarneback(ynp[t + 1], ynp[t], None, 0.5, 3, 15, 3, 5, 1.2, 0)
                 fwd.append(torch.from_numpy(f).permute(2, 0, 1))
@@ -260,6 +262,7 @@ class CleanPlateMerge:
         # Warp plate forward along the flow chain to align with each frame.
         plate_aligned = plate.clone()
         for t in range(1, min(T, flow.flow_fwd.shape[0] + 1)):
+            _c2c_check_interrupt()
             plate_aligned[t:t + 1] = nflow.backward_warp(plate_aligned[t - 1:t], flow.flow_bwd[t - 1:t])
         m = object_mask if object_mask.ndim == 4 else object_mask.unsqueeze(1)
         if feather_px > 0:

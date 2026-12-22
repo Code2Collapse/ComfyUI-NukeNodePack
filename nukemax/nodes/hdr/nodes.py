@@ -930,6 +930,7 @@ class HDRHighlightSynthesis:
         img_np = tensor_to_numpy_float32(require_image_bhwc(image))
         out = np.zeros_like(img_np)
         for b in range(img_np.shape[0]):
+            _c2c_check_interrupt()
             frame = img_np[b]
             h, w, c = frame.shape
             rng = np.random.default_rng(seed + b)
@@ -1148,6 +1149,7 @@ class HDR360Generate:
         gain = (2.0 ** exposure_adjust) if exposure_adjust else 1.0
         pans = []
         for _i in range(img_b.shape[0]):
+            _c2c_check_interrupt()
             pan = cv2.remap(img_b[_i], map_x, map_y, interp,
                             borderMode=border, borderValue=0)
             if fill_mode == "Black":

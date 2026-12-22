@@ -20,6 +20,7 @@ from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
 from ..._tensor_util import reflect_pad
 from ..._tensor_util import check_frame_counts
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 try:
     import cv2
@@ -231,6 +232,7 @@ class Bilateral:
             # L9.80 slice 6 (HDR audit): float32 through cv2 - the old uint8 hop clipped to 0..1 and to 256 levels
             arr = np.ascontiguousarray(rgb.detach().cpu().float().numpy())
             for i in range(arr.shape[0]):
+                _c2c_check_interrupt()
                 f = cv2.bilateralFilter(arr[i], d, float(sigma_color), float(sigma_space))
                 out[i] = torch.from_numpy(f.reshape(arr[i].shape)).to(rgb.device, rgb.dtype)
             return (_join(out, a),)
@@ -322,6 +324,7 @@ class ZDefocus:
             pos = coc * (n - 1)
             out = torch.zeros_like(rgb)
             for i in range(n):
+                _c2c_check_interrupt()
                 w = (1.0 - (pos - i).abs()).clamp(min=0.0).to(rgb.dtype).unsqueeze(-1)
                 if not bool((w > 0).any()):
                     continue
@@ -331,6 +334,7 @@ class ZDefocus:
         out = rgb.clone()
         # Composite progressively-blurred copies, selecting each by a CoC band.
         for i in range(1, n):
+            _c2c_check_interrupt()
             t = i / (n - 1)
             radius = t * max_blur
             blurred = blur(radius)
@@ -389,6 +393,7 @@ def _zdefocus_layered(rgb, coc, near, n, max_blur, bokeh, blades, blade_rotation
     acc = torch.zeros_like(rgb)
     acc_a = torch.zeros_like(rgb[..., :1])
     for is_near, i in order:
+        _c2c_check_interrupt()
         m = ((idx == i) & (near == is_near)).to(rgb.dtype).unsqueeze(-1)
         if not bool((m > 0).any()):
             continue
@@ -788,6 +793,7 @@ class HistEQ:
             arr = (rgb.detach().cpu().numpy() * 255.0).clip(0, 255).astype(np.uint8)
             clahe = cv2.createCLAHE(clipLimit=float(clip_limit), tileGridSize=(8, 8))
             for i in range(arr.shape[0]):
+                _c2c_check_interrupt()
                 lab = cv2.cvtColor(arr[i], cv2.COLOR_RGB2LAB)
                 L = lab[..., 0]
                 lab[..., 0] = clahe.apply(L) if mode == "clahe" else cv2.equalizeHist(L)

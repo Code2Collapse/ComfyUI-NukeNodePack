@@ -290,6 +290,7 @@ def _stabilize_v2(images: torch.Tensor, max_features: int, mode: str, sigma: flo
     corr = [_restrict_components(c, H, W, translate, rotate, scale) for c in corr]
     out = []
     for i in range(images.shape[0]):
+        _IC.check()
         c = corr[i]
         out.append(images[i] if np.allclose(c, [[1, 0, 0], [0, 1, 0]], atol=1e-9) else _warp_affine_float(images[i], c))
     info = {"backend": backend, "mode": mode, "detection_tonemap": tonemap, "smoothing_frames": sigma,

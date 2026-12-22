@@ -22,6 +22,7 @@ from ..._is_changed_util import hash_args_and_kwargs
 from ..._tensor_util import reflect_pad
 from ..._tensor_util import check_frame_counts
 from .._keyframes import _parse_keyframes, _eval_curve  # L7.11 slice 17 / L7.28: shared curves, own module
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 try:
     import cv2
@@ -281,6 +282,7 @@ def guided_matte(image, mask, radius, eps):
     single = mask.shape[0] == 1
     out = []
     for i in range(B):
+        _c2c_check_interrupt()
         I = image[i:i + 1].to(torch.float32).permute(0, 3, 1, 2)
         p = (mask[:1] if single else mask[i:i + 1]).to(image.device, torch.float32).unsqueeze(1).clamp(0.0, 1.0)
         mean_I, mean_p = box(I), box(p)
@@ -490,6 +492,7 @@ class CornerPin:
         if curves:
             out = []
             for i in range(B):
+                _c2c_check_interrupt()
                 v = [_eval_curve(curves[k], float(i), interp) if k in curves else params[k] for k in range(16)]
                 bad = _cornerpin_degenerate(W, H, v)
                 if bad:
@@ -518,6 +521,7 @@ class CornerPin:
         out = []
         for i in range(B):
             # L9.80 slice 6 (HDR audit): float32 in, float32 out - the old uint8 hop clipped to 0..1 and to 256 levels
+            _c2c_check_interrupt()
             arr = np.ascontiguousarray(image[i].detach().cpu().float().numpy())
             w = cv2.warpPerspective(arr, M, (W, H), flags=flags, borderValue=0)
             out.append(torch.from_numpy(w.reshape(H, W, -1)))

@@ -6,6 +6,7 @@ import math
 import torch
 import torch.nn.functional as F
 from .._tensor_util import reflect_pad
+from .._interrupt_check import check as _c2c_check_interrupt
 
 
 def gaussian_kernel_1d(sigma: float, dtype=torch.float32, device=None, truncate: float = 4.0) -> torch.Tensor:
@@ -85,6 +86,7 @@ def directional_blur(img: torch.Tensor, dx: torch.Tensor, dy: torch.Tensor, samp
     # Normalize to grid_sample [-1,1] coords
     out = torch.zeros_like(img)
     for k in range(samples):
+        _c2c_check_interrupt()
         t = (k / max(samples - 1, 1)) - 0.5
         sx = (xx + t * dx[:, 0]) / max(W - 1, 1) * 2 - 1
         sy = (yy + t * dy[:, 0]) / max(H - 1, 1) * 2 - 1

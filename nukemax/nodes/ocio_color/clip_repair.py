@@ -13,6 +13,7 @@ import torch
 from ...utils.resilience import resilient
 from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 _LUMA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)   # Rec.709
 
@@ -71,6 +72,7 @@ def clip_repair(plate, reconstruction, repair_highlights=True, highlight_level=0
     linear_plate = plate_space == "scene linear"     # declared, never detected (see upstream docstring)
 
     for i in range(p.shape[0]):
+        _c2c_check_interrupt()
         pl, rc = p[i], r[i]
         code = pl[..., :3].max(axis=2)
         if linear_plate:

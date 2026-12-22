@@ -25,6 +25,7 @@ import numpy as np
 import torch
 
 from . import _safe_write as SW
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 NAME = "NukeMax Handoff"
 SCHEMA = "nukemax.handoff/1"
@@ -204,6 +205,7 @@ def _thumbs(o: dict, files: list[str]) -> tuple[torch.Tensor, list[int]]:
             n = o["count"]
             want = sorted({0, n // 2, n - 1})
             for i, f in enumerate(c.decode(video=0)):
+                _c2c_check_interrupt()
                 if i in want:
                     frames.append(torch.from_numpy(f.to_ndarray(format="rgb24").astype(np.float32) / 255.0))
                     nums.append(i + 1)
@@ -327,6 +329,7 @@ class NukeMax_Handoff:
                 from .read_pro import contact_sheet as sheet
                 tiles, nums = [], []
                 for o, files in zip(outs, all_files):
+                    _c2c_check_interrupt()
                     t, n = _thumbs(o, files)
                     lin = o["kind"] == "exr_sequence" or (o.get("pixel_type") in ("half", "float"))
                     img = sheet(t, n, lin, cells=3, width=240)

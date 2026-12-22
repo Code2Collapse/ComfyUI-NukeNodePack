@@ -25,6 +25,7 @@ import torch.nn.functional as F
 from ...utils.resilience import resilient
 from ..._tensor_util import require_image_bhwc
 from ..._is_changed_util import hash_args_and_kwargs
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 
 _INTERP_MODES = ("bilinear", "bicubic", "nearest")
@@ -199,6 +200,7 @@ class STMapInvert:
         out = torch.zeros((B, H, W, 3), dtype=torch.float32, device=device)
         for b in range(B):
             # Source pixel that the STMap reads FROM for each output pixel.
+            _c2c_check_interrupt()
             src_u = stmap[b, ..., 0] * W - 0.5  # (H,W) float, pixel-centre convention as STMapApply
             src_v = stmap[b, ..., 1] * H - 0.5
             # Round to nearest integer source pixel, clamp to bounds.

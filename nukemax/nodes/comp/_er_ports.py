@@ -12,6 +12,7 @@ import math
 
 import torch
 import torch.nn.functional as F
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 DEFAULT_WHEELS = "[[0,0],[0,0],[0,0]]"
 
@@ -176,6 +177,7 @@ def stack_layers(base_rgb, layers, params):
     bsz, h, w = base_rgb.shape[0], base_rgb.shape[1], base_rgb.shape[2]
     out = torch.empty(bsz, h, w, 3, dtype=torch.float32, device=base_rgb.device)
     for bi in range(bsz):
+        _c2c_check_interrupt()
         acc = base_rgb[bi:bi + 1, ..., :3].float()
         for li, layer in enumerate(layers):
             if layer is None:

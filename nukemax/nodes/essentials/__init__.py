@@ -862,6 +862,7 @@ class Transform:
         tx, ty, rot, sc, cx, cy, kx, ky, sx_, sy_ = params
         acc = None
         for u in us:
+            _c2c_check_interrupt()
             p = (tx * u, ty * u, rot * u, max(1e-6, sc) ** u, cx, cy, kx * u, ky * u,
                  max(1e-6, sx_) ** u, max(1e-6, sy_) ** u)
             o = _transform_sample(x, _transform_px_map(W, H, *p, invert=invert), mode, pad, kern)
@@ -1152,9 +1153,11 @@ def _temporal_denoise(image, mode, radius, motion_compensate, threshold):
     y = _luma(rgb).unsqueeze(1)  # B,1,H,W
     out = torch.empty_like(x)
     for t in range(B):
+        _c2c_check_interrupt()
         cur = x[t:t + 1]
         stack, keep = [cur], [torch.ones_like(cur[:, :1], dtype=torch.bool)]
         for s in range(max(0, t - radius), min(B, t + radius + 1)):
+            _c2c_check_interrupt()
             if s == t:
                 continue
             nb = x[s:s + 1]

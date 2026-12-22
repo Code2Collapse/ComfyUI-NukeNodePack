@@ -641,6 +641,7 @@ class RotoShapeRenderer:
             T = mask.shape[0]
             blurred = mask.clone().unsqueeze(1)  # (T,1,H,W)
             for t in range(min(T, flow.flow_fwd.shape[0] + 1) - 1):
+                _c2c_check_interrupt()
                 f = flow.flow_fwd[t] * motion_blur_strength  # (2,H,W)
                 dx = f[0:1].unsqueeze(0); dy = f[1:2].unsqueeze(0)
                 blurred[t:t + 1] = blur.directional_blur(blurred[t:t + 1], dx, dy, samples=8)
@@ -654,6 +655,7 @@ class RotoShapeRenderer:
         T = mask.shape[0]
         blurred = mask.clone().unsqueeze(1)
         for t in range(min(T, flow.flow_fwd.shape[0] + 1) - 1):
+            _c2c_check_interrupt()
             f = flow.flow_fwd[t] * strength
             blurred[t:t + 1] = blur.directional_blur(blurred[t:t + 1], f[0:1].unsqueeze(0), f[1:2].unsqueeze(0),
                                                      samples=8)
@@ -673,6 +675,7 @@ class RotoShapeRenderer:
                                             feather_mode, feather_override)[0]
         out = torch.zeros(T, H, W, dtype=torch.float32)
         for t in range(T):
+            _c2c_check_interrupt()
             if shutter <= 0 or T == 1:
                 out[t] = render(roto.points[t], roto.handles_in[t], roto.handles_out[t], roto.feather[t])
                 continue

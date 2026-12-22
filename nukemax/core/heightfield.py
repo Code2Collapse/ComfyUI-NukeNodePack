@@ -13,6 +13,7 @@ import math
 
 import torch
 import torch.nn.functional as F
+from .._interrupt_check import check as _c2c_check_interrupt
 
 
 def _check_depth(depth: torch.Tensor, who: str) -> None:
@@ -68,6 +69,7 @@ def heightfield_shadow(depth: torch.Tensor, light_dir, height_scale: float = 0.1
     soft_px = float(softness) * max(H, W)
     shadow = torch.zeros_like(h)
     for k in range(1, int(steps) + 1):
+        _c2c_check_interrupt()
         hs, inside = _sample(h, xx + ux * step_len * k, yy + uy * step_len * k)
         above = hs - (h + rise * k)
         occ = (above / soft_px).clamp(0.0, 1.0) if soft_px > 1e-6 else (above > 0).to(h.dtype)
@@ -95,6 +97,7 @@ def directional_ao(depth: torch.Tensor, light_dir=None, height_scale: float = 0.
     num = torch.zeros_like(h)
     den = 0.0
     for k in range(int(directions)):
+        _c2c_check_interrupt()
         az = 2.0 * math.pi * k / int(directions)
         w = 1.0 + float(bias) * math.cos(az - az_light) if az_light is not None else 1.0
         dx, dy = math.cos(az), math.sin(az)

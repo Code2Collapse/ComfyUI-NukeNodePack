@@ -12,6 +12,7 @@ from typing import Optional
 import torch
 
 from . import splines
+from .._interrupt_check import check as _c2c_check_interrupt
 
 
 # ---------------------------------------------------------------- per-point keys
@@ -138,6 +139,7 @@ def rasterize_polygon_sdf_varfeather(polyline: torch.Tensor, feather_pts: torch.
     xs = torch.arange(W, device=device, dtype=dtype)
     ys = torch.arange(H, device=device, dtype=dtype)
     for t in range(T):
+        _c2c_check_interrupt()
         fmax = float(feather_pts[t].max().item()) if feather_pts.numel() else 0.0
         if fmax <= 0:
             out[t] = hard[t] if closed else 0.0
@@ -204,6 +206,7 @@ def rasterize_shape(points, handles_in, handles_out, feather_tn, H, W, closed,
         return splines.rasterize_polygon_sdf(poly, H=H, W=W, feather=f, closed=closed)
     out = []
     for t in range(poly.shape[0]):
+        _c2c_check_interrupt()
         ft = feather_tn[t]
         if ft.numel() == 0 or bool((ft == ft[0]).all()):
             # constant on this frame: the original rasterizer, bit-identical

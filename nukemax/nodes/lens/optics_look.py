@@ -84,6 +84,7 @@ def _ca_residuals(target, guide, weight, grid, center, shifts):
     wsum = weight.sum().clamp_min(1e-12)
     out = []
     for s in shifts:
+        _c2c_check_interrupt()
         g = grid * (1.0 + float(s)) + center
         gs = F.grid_sample(guide, g.expand(guide.shape[0], -1, -1, -1), mode="bilinear",
                            padding_mode="reflection", align_corners=True)
@@ -322,6 +323,7 @@ def match_corner_mtf(image, plate, center_x=0.5, center_y=0.5, max_blur=4.0, ite
         out = radial_blur(image, sigma_add, center_x, center_y)
         a = measure_edge_sigma(out, center_x, center_y, "image")
         for _ in range(int(iterations)):
+            _c2c_check_interrupt()
             got = _excess(a)
             if abs(got - target) < 0.05 or got < 1e-3:
                 break
@@ -458,6 +460,7 @@ def anamorphic_streaks(image, threshold, length, cr, cg, cb, intensity, directio
     tint = torch.tensor([cr, cg, cb], dtype=dtype, device=dev).view(1, 3, 1, 1)
     outs, passes_out = [], []
     for a in range(0, B, _CHUNK):
+        _c2c_check_interrupt()
         img = image[a:a + _CHUNK].to(dtype).permute(0, 3, 1, 2)
         rgb = img[:, :3]
         bl = F.relu(rgb - threshold)
@@ -755,6 +758,7 @@ def lens_dirt(image, p, dirt_texture=None):
     kb = _gauss_kernel(0.04 * W, dev)
     outs, layers = [], []
     for i in range(B):
+        _c2c_check_interrupt()
         img = rgb[i:i + 1].float().permute(0, 3, 1, 2)
         hl = _blur_sep(torch.clamp(img - float(p["threshold"]), min=0.0), kb)
         add = dirt * tint * (float(p["base"]) + float(p["highlights"]) * 2.0 * hl)
@@ -846,6 +850,7 @@ def lens_blur(image, radius_percent, blades, blade_rotation, boost, threshold, f
     boost, thr, fringe = max(0.0, boost), min(0.99, max(0.0, threshold)), max(0.0, fringe)
     outs = []
     for i in range(rgb.shape[0]):
+        _c2c_check_interrupt()
         img = rgb[i:i + 1].movedim(-1, 1).float()
         W = img.shape[-1]
         rpx = max(0.0, radius_percent) / 100.0 * W
@@ -928,6 +933,7 @@ def radiance_grain(image, size, strength, off_r, off_g, off_b, hdr_aware, seed):
     noises = [torch.randn(B, 1, H, W, generator=gen).to(image.device, image.dtype) for _ in range(n)]
     outs = []
     for a in range(0, B, _CHUNK):
+        _c2c_check_interrupt()
         g = torch.cat([_gauss_blur_2d(noises[c][a:a + _CHUNK].float().mul(strength), sizes[c]) for c in range(n)], 1)
         img = image[a:a + _CHUNK].float().permute(0, 3, 1, 2)
         rgb = img[:, :3]

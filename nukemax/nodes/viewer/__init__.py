@@ -240,6 +240,7 @@ def _write_previews(result: torch.Tensor) -> list:
         frames = result[:MAX_PREVIEW_FRAMES]
         entries = []
         for i in range(frames.shape[0]):
+            _c2c_check_interrupt()
             arr = (frames[i].detach().float().cpu().numpy() * 255.0).clip(0, 255)    # display: clipped here only
             rgba = arr.shape[-1] >= 4
             img = Image.fromarray(arr[..., :4 if rgba else 3].astype(np.uint8), mode="RGBA" if rgba else "RGB")
@@ -253,6 +254,7 @@ def _write_previews(result: torch.Tensor) -> list:
 
 
 from .viewer_pro import NukeMax_ViewerPro  # noqa: E402 - L9.80 slice 7a (Rev 3 Part 19.12)
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 NODE_CLASS_MAPPINGS = {
     "NukeMax_Viewer": NukeMax_Viewer,          # legacy: its output carries the viewed adjustment (documented)

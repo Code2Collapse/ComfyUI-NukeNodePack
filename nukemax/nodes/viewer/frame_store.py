@@ -23,6 +23,7 @@ import zlib
 import numpy as np
 import torch
 import torch.nn.functional as F
+from ..._interrupt_check import check as _c2c_check_interrupt
 
 ROOT_NAME = "nukemax_viewer"
 KEY_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -90,6 +91,7 @@ def write_side(key: str, which: str, image: torch.Tensor, alpha: torch.Tensor | 
     full_budget = _env_int("NUKEMAX_VIEWER_FULL_FRAMES", 96)
     stats, full = [], []
     for i in range(n):
+        _c2c_check_interrupt()
         a = alpha[0 if alpha.shape[0] == 1 else i] if alpha is not None and alpha.ndim == 3 else alpha
         fr = _rgba(image[i], a)                                            # [H, W, 4] float32
         arr = fr.numpy()
@@ -203,9 +205,11 @@ def write_layers(key: str, passes, n: int, limit: int = 8) -> list[dict]:
     d = os.path.join(root(), key)
     out = []
     for k, name in enumerate(list(info)[:limit]):
+        _c2c_check_interrupt()
         lay = info[name]
         side = None
         for i in range(min(n, len(passes))):
+            _c2c_check_interrupt()
             arr = torch.from_numpy(passes.read(name, [i])[0].astype(np.float32))      # [H, W, 3|4]
             fr = _rgba(arr, None)
             h, w = int(fr.shape[0]), int(fr.shape[1])
