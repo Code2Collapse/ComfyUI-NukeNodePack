@@ -24,7 +24,7 @@ Repository = "https://github.com/Code2Collapse/ComfyUI-NukeNodePack"
 Issues = "https://github.com/Code2Collapse/ComfyUI-NukeNodePack/issues"
 
 [tool.comfy]
-PublisherId = "Code2Collapse"
+PublisherId = "code2collapse"
 DisplayName = "NukeMax Nodes"
 Icon = "https://i.pinimg.com/736x/5d/52/19/5d5219ef27c1530bea027ff95d352e05.jpg"
 

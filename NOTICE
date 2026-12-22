@@ -51,5 +51,8 @@ You are NOT permitted to:
 THIRD-PARTY COMPONENTS
 ============================================================================
 
-See THIRD_PARTY_LICENSES/ (if present) for the licenses of any third-party
-components bundled or referenced by this project.
+The ported upstream projects and their licences are listed in NOTICE.md
+("Ported Node Source") and CREDITS.md. The MIT and Apache-2.0 licence texts
+(and the ComfyUI-OCIO NOTICE) of the ported upstreams are in
+THIRD_PARTY_LICENSES/; radiance and ComfyUI-NKD-Basic-Tools are GPL-3.0, the
+same licence as this pack (LICENSE).
