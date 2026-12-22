@@ -318,29 +318,56 @@ def match_corner_mtf(image, plate, center_x=0.5, center_y=0.5, max_blur=4.0, ite
     target = math.sqrt(max(0.0, pc * pc - pz * pz))
     need = math.sqrt(max(0.0, iz * iz + target * target - ic * ic))
     sigma_add = min(need, max_blur)
-    out, a, steps = image.contiguous(), dict(i), 0
+    out, a, steps, stop = image.contiguous(), dict(i), 0, ""
     if sigma_add > 1e-3:
         out = radial_blur(image, sigma_add, center_x, center_y)
         a = measure_edge_sigma(out, center_x, center_y, "image")
+        stop = "iterations"
         for _ in range(int(iterations)):
             _c2c_check_interrupt()
             got = _excess(a)
-            if abs(got - target) < 0.05 or got < 1e-3:
+            if abs(got - target) < 0.05:
+                stop = "matched"
+                break
+            if got < 1e-3:
+                # The estimator sees no corner excess on the result (plates whose softness is not a Gaussian growing
+                # with r^2 can do this). Growing the blur blindly overshoots on such plates (measured), so stop and
+                # say so in the report instead.
+                stop = "no_excess"
                 break
             need = sigma_add * target / got  # unclamped wish of this step
             nxt = min(need, max_blur)
             if abs(nxt - sigma_add) < 1e-3:
+                stop = "stalled"
                 break
             sigma_add, steps = nxt, steps + 1
             out = radial_blur(image, sigma_add, center_x, center_y)
             a = measure_edge_sigma(out, center_x, center_y, "image")
+    achieved = _excess(a)
+    converged = abs(achieved - target) <= max(0.15 * target, 0.05)
+    warning = ""
+    if not converged:
+        warning = (f"Corner softness did not converge: the result measures a corner excess blur of {achieved:.3f} px "
+                   f"against the plate's {target:.3f} px")
+        if stop == "no_excess":
+            warning += (f"; the blur applied ({sigma_add:.3f} px at the corners) produced no measurable corner "
+                        f"softening, so refinement stopped early after {steps} refine steps")
+        elif stop == "iterations":
+            warning += f" after {steps} refine steps (the most allowed)"
+        elif stop == "" and need <= max_blur + 1e-9:
+            warning += "; the image's corners are already at least as soft as the plate's, and mtf_match only adds blur"
+        if need > max_blur + 1e-9:
+            warning += f"; the blur hit mtf_max_blur ({max_blur:g}) - raise it to soften the corners more"
+        warning += (". The plate's softness may not follow the Gaussian, radius-squared model this match uses; "
+                    "check the corners by eye.")
     plate_px = dict(p, edge_sigma_centre=round(pz, 4), edge_sigma_corner=round(pc, 4),
                     mtf50_centre=round(_MTF50_K / max(pz, 1e-3), 4), mtf50_corner=round(_MTF50_K / max(pc, 1e-3), 4))
     rep = {"experimental": True, "method": "reblur gradient ratio, Gaussian PSF proxy (MTF50 in cycles/pixel)",
            "plate": plate_px, "input_before": i, "input_after": a,
            "target_corner_excess_sigma": round(target, 4), "achieved_corner_excess_sigma": round(_excess(a), 4),
            "refine_steps": steps, "corner_blur_sigma_applied": round(sigma_add, 4),
-           "clamped_by_mtf_max_blur": bool(need > max_blur + 1e-9)}
+           "clamped_by_mtf_max_blur": bool(need > max_blur + 1e-9),
+           "converged": bool(converged), "warning": warning}
     return out, rep
 
 
