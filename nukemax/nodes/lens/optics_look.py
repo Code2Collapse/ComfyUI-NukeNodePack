@@ -169,6 +169,179 @@ def measure_lateral_ca(plate, center_x=0.5, center_y=0.5, max_shift=0.02, coarse
     return result
 
 
+# ───────────── L9.637: corner MTF match (EXPERIMENTAL, C2C original) ─────────────
+_MTF_SIGMA0 = 1.0          # reblur sigma of the gradient-ratio estimator
+_MTF_CENTRE_R = 0.35       # normalised radius below which a pixel counts as "centre"
+_MTF_CORNER_R = 0.75       # normalised radius above which a pixel counts as "corner"
+_MTF_MIN_EDGES = 16
+_MTF50_K = math.sqrt(2.0 * math.log(2.0)) / (2.0 * math.pi)  # Gaussian PSF: MTF50 = K / sigma (cycles/pixel)
+
+
+def _gauss_blur_rgb(x, sigma):
+    """Separable Gaussian blur of a [B, C, H, W] tensor, reflect padded. sigma <= 1e-3 returns x unchanged."""
+    sigma = float(sigma)
+    if sigma <= 1e-3:
+        return x
+    rad = max(1, int(math.ceil(3.0 * sigma)))
+    xs = torch.arange(-rad, rad + 1, device=x.device, dtype=x.dtype)
+    k = torch.exp(-(xs * xs) / (2.0 * sigma * sigma))
+    k = k / k.sum()
+    c = x.shape[1]
+    x = F.conv2d(reflect_pad(x, (rad, rad, 0, 0)), k.view(1, 1, 1, -1).expand(c, 1, 1, -1), groups=c)
+    return F.conv2d(reflect_pad(x, (0, 0, rad, rad)), k.view(1, 1, -1, 1).expand(c, 1, -1, 1), groups=c)
+
+
+def _norm_radius(H, W, center_x, center_y, dev):
+    yy, xx = torch.meshgrid(torch.linspace(-1, 1, H, device=dev), torch.linspace(-1, 1, W, device=dev),
+                            indexing="ij")
+    cx, cy = center_x * 2.0 - 1.0, center_y * 2.0 - 1.0
+    rad = torch.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
+    return rad / rad.max().clamp_min(1e-6)
+
+
+def measure_edge_sigma(image, center_x=0.5, center_y=0.5, what="image"):
+    """EXPERIMENTAL. Edge-blur proxy at the centre and the corners (reblur gradient-ratio method, after
+    Zhuo & Sim 2011): at a step edge blurred by a Gaussian of sigma s, the gradient peak drops by
+    sqrt(s^2 + s0^2) / s when the image is blurred again with s0, so s = s0 / sqrt(R^2 - 1).
+
+    Returns sigmas in the input's own pixels and the Gaussian-PSF MTF50 they imply (cycles/pixel). This is a
+    proxy, not a slanted-edge ISO 12233 measurement: textures and non-step edges bias it.
+    """
+    require_image_bhwc(image, what)
+    B = image.shape[0]
+    idx = sorted({int(round(i)) for i in torch.linspace(0, B - 1, min(B, 8)).tolist()})
+    x = image[idx].to(torch.float32)
+    if x.shape[-1] >= 3:
+        y = 0.2126 * x[..., 0] + 0.7152 * x[..., 1] + 0.0722 * x[..., 2]
+    else:
+        y = x[..., 0]
+    y = y.unsqueeze(1)
+    H0, W0 = y.shape[-2:]
+    scale = min(1.0, 1024.0 / max(H0, W0))
+    if scale < 1.0:
+        # Antialiased bilinear, not "area": area pooling at a non-integer factor leaves a 1/2-pixel beat pattern
+        # whose sharp steps read as edges and made a 5 px blur measure as ~2 px (L9.637 test).
+        y = F.interpolate(y, size=(max(8, int(H0 * scale)), max(8, int(W0 * scale))), mode="bilinear",
+                          align_corners=False, antialias=True)
+        scale = y.shape[-1] / W0
+    H, W = y.shape[-2:]
+    dev = y.device
+    kx = _SOBEL_X.to(dev).view(1, 1, 3, 3)
+    ky = kx.transpose(-1, -2)
+
+    def grad(t):
+        tp = reflect_pad(t, (1, 1, 1, 1))
+        return torch.sqrt(F.conv2d(tp, kx) ** 2 + F.conv2d(tp, ky) ** 2)
+
+    g = grad(y)
+    gr = grad(_gauss_blur_rgb(y, _MTF_SIGMA0))
+    peak = g == F.max_pool2d(g, 5, 1, 2)
+    peak[..., :3, :] = False
+    peak[..., -3:, :] = False
+    peak[..., :, :3] = False
+    peak[..., :, -3:] = False
+    rn = _norm_radius(H, W, center_x, center_y, dev).view(1, 1, H, W).expand_as(peak)
+    out = {}
+    for name, sel in (("centre", rn < _MTF_CENTRE_R), ("corner", rn > _MTF_CORNER_R)):
+        # Threshold per region and frame, so soft corners are not judged against the sharp centre's peaks.
+        gmax = (g * sel).amax(dim=(-2, -1), keepdim=True)
+        m = peak & sel & (g > 0.1 * gmax) & (gmax > 1e-6)
+        n = int(m.sum())
+        if n < _MTF_MIN_EDGES:
+            where = "centre" if name == "centre" else "corners"
+            raise ValueError(f"Chromatic Aberration: mtf_match found too few edges in the {where} of the {what} "
+                             f"to measure sharpness ({n} found, {_MTF_MIN_EDGES} needed). Feed an image with "
+                             f"detail in the {where}.")
+        ratio = g[m] / gr[m].clamp_min(1e-12)
+        r = float(ratio.median())
+        s = _MTF_SIGMA0 / math.sqrt(max(r * r - 1.0, 1e-4))
+        s = min(max(s, 0.0), 32.0) / scale
+        out[f"edge_sigma_{name}"] = round(s, 4)
+        out[f"mtf50_{name}"] = round(_MTF50_K / max(s, 1e-3), 4)
+        out[f"edges_{name}"] = n
+    out["frames_used"] = len(idx)
+    return out
+
+
+def radial_blur(image, sigma_corner, center_x=0.5, center_y=0.5):
+    """Gaussian blur whose sigma grows with the square of the distance from the optical centre:
+    sigma(r) = sigma_corner * min(r / 0.875, 1.15)^2 (r = 1 at the farthest pixel). RGB only; alpha untouched."""
+    sigma_corner = float(sigma_corner)
+    if sigma_corner <= 1e-3:
+        return image.contiguous()
+    B, H, W, C = image.shape
+    dev, dtype = image.device, torch.float32
+    rn = _norm_radius(H, W, center_x, center_y, dev)
+    smap = sigma_corner * torch.clamp(rn / 0.875, max=1.15) ** 2
+    levels = torch.linspace(0.0, float(smap.max()), 7).tolist()
+    step = levels[1] - levels[0]
+    pos = (smap / step).clamp(0, len(levels) - 1)
+    lo = pos.floor().long().clamp(max=len(levels) - 2)
+    frac = (pos - lo.to(pos.dtype)).view(1, 1, H, W)
+    lo = lo.view(1, 1, H, W)
+    outs = []
+    for a in range(0, B, _CHUNK):
+        _c2c_check_interrupt()
+        img = image[a:a + _CHUNK].to(dtype).permute(0, 3, 1, 2)
+        rgb = img[:, :min(3, C)]
+        acc = torch.zeros_like(rgb)
+        for li, s in enumerate(levels):
+            bl = _gauss_blur_rgb(rgb, s)
+            w = torch.where(lo == li, 1.0 - frac, torch.zeros_like(frac)) + \
+                torch.where(lo == li - 1, frac, torch.zeros_like(frac))
+            acc = acc + bl * w
+        if C > 3:
+            acc = torch.cat([acc, img[:, 3:]], 1)
+        outs.append(acc.permute(0, 2, 3, 1))
+    return torch.cat(outs, 0).contiguous()
+
+
+def _excess(m):
+    return math.sqrt(max(0.0, m["edge_sigma_corner"] ** 2 - m["edge_sigma_centre"] ** 2))
+
+
+def match_corner_mtf(image, plate, center_x=0.5, center_y=0.5, max_blur=4.0, iterations=3):
+    """EXPERIMENTAL. Blur `image` radially so its corner-vs-centre softness matches `plate`'s.
+
+    Target = the plate's corner excess sqrt(pc^2 - pz^2) (Gaussian widths add in quadrature). The first guess
+    puts that excess on top of the image's own centre sharpness; then up to `iterations` closed-loop steps
+    re-measure the result with the same estimator and rescale the blur, so estimator bias (edge selection on a
+    radially varying blur) cancels between plate and result. One sigma for the whole batch (no flicker).
+    """
+    max_blur = float(max_blur)
+    p = measure_edge_sigma(plate, center_x, center_y, "reference_plate")
+    i = measure_edge_sigma(image, center_x, center_y, "image")
+    k = image.shape[2] / plate.shape[2]  # plate pixels -> image pixels
+    pz, pc = p["edge_sigma_centre"] * k, p["edge_sigma_corner"] * k
+    iz, ic = i["edge_sigma_centre"], i["edge_sigma_corner"]
+    target = math.sqrt(max(0.0, pc * pc - pz * pz))
+    need = math.sqrt(max(0.0, iz * iz + target * target - ic * ic))
+    sigma_add = min(need, max_blur)
+    out, a, steps = image.contiguous(), dict(i), 0
+    if sigma_add > 1e-3:
+        out = radial_blur(image, sigma_add, center_x, center_y)
+        a = measure_edge_sigma(out, center_x, center_y, "image")
+        for _ in range(int(iterations)):
+            got = _excess(a)
+            if abs(got - target) < 0.05 or got < 1e-3:
+                break
+            need = sigma_add * target / got  # unclamped wish of this step
+            nxt = min(need, max_blur)
+            if abs(nxt - sigma_add) < 1e-3:
+                break
+            sigma_add, steps = nxt, steps + 1
+            out = radial_blur(image, sigma_add, center_x, center_y)
+            a = measure_edge_sigma(out, center_x, center_y, "image")
+    plate_px = dict(p, edge_sigma_centre=round(pz, 4), edge_sigma_corner=round(pc, 4),
+                    mtf50_centre=round(_MTF50_K / max(pz, 1e-3), 4), mtf50_corner=round(_MTF50_K / max(pc, 1e-3), 4))
+    rep = {"experimental": True, "method": "reblur gradient ratio, Gaussian PSF proxy (MTF50 in cycles/pixel)",
+           "plate": plate_px, "input_before": i, "input_after": a,
+           "target_corner_excess_sigma": round(target, 4), "achieved_corner_excess_sigma": round(_excess(a), 4),
+           "refine_steps": steps, "corner_blur_sigma_applied": round(sigma_add, 4),
+           "clamped_by_mtf_max_blur": bool(need > max_blur + 1e-9)}
+    return out, rep
+
+
 @resilient
 class ChromaticAberration:
     DESCRIPTION = ("Lateral chromatic aberration: scales R, G and B radially about the optical centre by separate "
@@ -179,7 +352,9 @@ class ChromaticAberration:
     RETURN_NAMES = ("image", "ca_report")
     OUTPUT_TOOLTIPS = ("Image with per-channel radial shift; alpha preserved.",
                        "JSON: the shifts used. source 'manual' = the widgets; source 'measured' = auto_measure "
-                       "(EXPERIMENTAL) with a 0-1 confidence per channel.")
+                       "(EXPERIMENTAL) with a 0-1 confidence per channel. Key 'mtf_match' (only when mtf_match is "
+                       "on, EXPERIMENTAL): edge-blur sigma and MTF50 proxies at centre and corners of the plate and "
+                       "of the image before/after, plus the corner blur applied.")
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
@@ -208,10 +383,19 @@ class ChromaticAberration:
                 "measure_max_shift": ("FLOAT", {"default": 0.02, "min": 0.001, "max": 0.1, "step": 0.001,
                                                 "tooltip": "Largest |shift| auto_measure searches. Confidence 0 "
                                                            "means the best fit hit this limit."}),
+                # L9.637 (appended, optional): corner MTF match. Off = the node runs exactly as before.
+                "mtf_match": ("BOOLEAN", {"default": False, "tooltip": "EXPERIMENTAL. Measure edge sharpness at "
+                                          "the centre and the corners of reference_plate and of this image, then "
+                                          "blur this image radially (more toward the corners) so its corner "
+                                          "softness matches the plate's. Applied before the fringe. Numbers in "
+                                          "ca_report.mtf_match."}),
+                "mtf_max_blur": ("FLOAT", {"default": 4.0, "min": 0.0, "max": 16.0, "step": 0.1,
+                                           "tooltip": "Largest Gaussian blur (sigma, pixels) mtf_match may add at "
+                                                      "the corners."}),
             }}
 
     def execute(self, image, shift_r, shift_g, shift_b, center_x, center_y, invert, reference_plate=None,
-                auto_measure=False, measure_max_shift=0.02):
+                auto_measure=False, measure_max_shift=0.02, mtf_match=False, mtf_max_blur=4.0):
         require_image_bhwc(image)
         report = {"source": "manual", "shift_r": float(shift_r), "shift_g": float(shift_g),
                   "shift_b": float(shift_b)}
@@ -225,6 +409,12 @@ class ChromaticAberration:
                       "shift_g": float(shift_g), "shift_b": float(shift_b),
                       "confidence_r": m["confidence_r"], "confidence_b": m["confidence_b"],
                       "frames_used": m["frames_used"]}
+        if mtf_match:
+            if reference_plate is None:
+                raise ValueError("Chromatic Aberration: mtf_match is on but no reference_plate is connected. "
+                                 "Connect the plate whose lens softness to match, or turn mtf_match off.")
+            image, report["mtf_match"] = match_corner_mtf(image, reference_plate, float(center_x), float(center_y),
+                                                          float(mtf_max_blur))
         return (chromatic_aberration(image, float(shift_r), float(shift_g), float(shift_b),
                                      float(center_x), float(center_y), bool(invert)), json.dumps(report))
 
