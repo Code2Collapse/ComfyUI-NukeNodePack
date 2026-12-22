@@ -74,6 +74,9 @@ function syncRelight(node) {
 function syncCA(node) {
     const autoOn = Boolean(getW(node, "auto_measure")?.value);
     setHidden(getW(node, "measure_max_shift"), !autoOn);
+    const mtfOn = Boolean(getW(node, "mtf_match")?.value);
+    setHidden(getW(node, "mtf_max_blur"), !mtfOn);
+    node.__nmMtfExp = mtfOn;
     node.setDirtyCanvas?.(true, true);
 }
 
@@ -86,14 +89,22 @@ function formatCaReport(raw) {
     if (!d || typeof d !== "object") return null;
     const shifts = d.shifts || d.measured_shifts || {};
     const conf = d.confidence || d.per_channel_confidence || {};
-    const fmt = (v) => (Number.isFinite(Number(v)) ? Number(v).toFixed(4) : "—");
+    const fmt = (v, n = 4) => (Number.isFinite(Number(v)) ? Number(v).toFixed(n) : "—");
     const rC = conf.R ?? conf.r, gC = conf.G ?? conf.g, bC = conf.B ?? conf.b;
     const vals = [rC, gC, bC].filter((v) => v != null && Number.isFinite(Number(v))).map(Number);
     const zeroConf = vals.some((v) => v <= 0);
     const sStr = `R:${fmt(shifts.R ?? shifts.r)} G:${fmt(shifts.G ?? shifts.g)} B:${fmt(shifts.B ?? shifts.b)}`;
     const cStr = vals.length ? ` · conf ${vals.map((v) => v.toFixed(2)).join("/")}` : "";
+    let mtfStr = "";
+    if (d.mtf_match && typeof d.mtf_match === "object") {
+        const m = d.mtf_match;
+        const pC = fmt(m.plate?.mtf50_corner, 2);
+        const aC = fmt(m.input_after?.mtf50_corner, 2);
+        const sig = fmt(m.corner_blur_sigma_applied, 2);
+        mtfStr = ` · MTF50 ${aC}/${pC} σ${sig}px${m.clamped_by_mtf_max_blur ? " (clamp)" : ""}`;
+    }
     return {
-        text: `${d.source ? d.source + " · " : ""}${sStr}${cStr}${zeroConf ? " · LOW CONF (0)" : ""}`,
+        text: `${d.source ? d.source + " · " : ""}${sStr}${cStr}${zeroConf ? " · LOW CONF (0)" : ""}${mtfStr}`,
         warn: zeroConf,
     };
 }
@@ -116,6 +127,7 @@ app.registerExtension({
                 syncRelight(this);
             } else if (name === CA_NODE) {
                 hookWidget(this, "auto_measure", () => syncCA(this));
+                hookWidget(this, "mtf_match", () => syncCA(this));
                 syncCA(this);
             }
             return r;
@@ -168,6 +180,21 @@ app.registerExtension({
             const origDraw = nodeType.prototype.onDrawForeground;
             nodeType.prototype.onDrawForeground = function (ctx) {
                 const r = origDraw?.apply(this, arguments);
+                if (!this.flags?.collapsed && this.__nmMtfExp) {
+                    ctx.save();
+                    const nw = this.size?.[0] || 280;
+                    const bw = 64, bh = 15, bx = Math.max(8, nw - bw - 8), by = -22;
+                    ctx.fillStyle = "rgba(155, 92, 255, 0.24)";
+                    ctx.strokeStyle = "#a855f7";
+                    ctx.lineWidth = 1;
+                    ctx.fillRect(bx, by, bw, bh);
+                    ctx.strokeRect(bx, by, bw, bh);
+                    ctx.fillStyle = "#efe2ff";
+                    ctx.font = "700 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+                    ctx.textBaseline = "middle";
+                    ctx.fillText("EXP · MTF", bx + 7, by + bh / 2 + 0.5);
+                    ctx.restore();
+                }
                 const b = this.__nmCaBadge;
                 if (b && !this.flags?.collapsed) {
                     ctx.save();
@@ -181,7 +208,7 @@ app.registerExtension({
                     ctx.fillStyle = b.warn ? "#ff9ab0" : "#e5d4ff";
                     ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
                     ctx.textBaseline = "middle";
-                    ctx.fillText(b.text.slice(0, 66), 13, y + 8);
+                    ctx.fillText(b.text.slice(0, 78), 13, y + 8);
                     ctx.restore();
                 }
                 return r;
