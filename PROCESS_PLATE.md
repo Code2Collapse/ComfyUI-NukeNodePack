@@ -40,7 +40,7 @@ because it already existed there. Do NOT duplicate it into NukeMax — extend in
 
 ## 1. Environment facts — verified, do not re-investigate
 
-* ComfyUI python: `D:/PROJECT/ComfyUI_windows_portable/comfy_env/python.exe`
+* ComfyUI python: the `python.exe` of the ComfyUI install's own environment (`<ComfyUI env>/python.exe`)
   The plain shell python has **no torch**. Always use the full path.
 * **Installed and verified this program:** `OpenImageIO 3.1.16`,
   `PyOpenColorIO 2.5.2`.
@@ -54,7 +54,7 @@ because it already existed there. Do NOT duplicate it into NukeMax — extend in
 
 ## 2. Reference packs — cloned, read-only
 
-`D:/PROJECT/Custom_Nodes/third_party/`
+`<workspace>/third_party/` (development checkout only, git-ignored, not shipped)
 
 | pack | registered nodes | what it is good for |
 |---|---|---|

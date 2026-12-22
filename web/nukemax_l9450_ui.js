@@ -96,16 +96,19 @@ function formatCaReport(raw) {
     const sStr = `R:${fmt(shifts.R ?? shifts.r)} G:${fmt(shifts.G ?? shifts.g)} B:${fmt(shifts.B ?? shifts.b)}`;
     const cStr = vals.length ? ` · conf ${vals.map((v) => v.toFixed(2)).join("/")}` : "";
     let mtfStr = "";
+    let mtfWarn = "";
     if (d.mtf_match && typeof d.mtf_match === "object") {
         const m = d.mtf_match;
         const pC = fmt(m.plate?.mtf50_corner, 2);
         const aC = fmt(m.input_after?.mtf50_corner, 2);
         const sig = fmt(m.corner_blur_sigma_applied, 2);
         mtfStr = ` · MTF50 ${aC}/${pC} σ${sig}px${m.clamped_by_mtf_max_blur ? " (clamp)" : ""}`;
+        if (m.warning) mtfWarn = String(m.warning);
     }
     return {
         text: `${d.source ? d.source + " · " : ""}${sStr}${cStr}${zeroConf ? " · LOW CONF (0)" : ""}${mtfStr}`,
         warn: zeroConf,
+        mtfWarn,
     };
 }
 
@@ -209,6 +212,16 @@ app.registerExtension({
                     ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
                     ctx.textBaseline = "middle";
                     ctx.fillText(b.text.slice(0, 78), 13, y + 8);
+                    if (b.mtfWarn) {
+                        const wy = y + 18;
+                        ctx.fillStyle = "rgba(245, 194, 107, 0.16)";
+                        ctx.strokeStyle = "rgba(245, 194, 107, 0.72)";
+                        ctx.fillRect(8, wy, w, 15);
+                        ctx.strokeRect(8, wy, w, 15);
+                        ctx.fillStyle = "#ffdca0";
+                        ctx.font = "600 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+                        ctx.fillText(b.mtfWarn.slice(0, 82), 13, wy + 7.5);
+                    }
                     ctx.restore();
                 }
                 return r;
