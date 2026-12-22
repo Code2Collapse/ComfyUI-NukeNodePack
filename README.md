@@ -737,3 +737,4 @@ still overrides both when it is set. The setting works without CustomNodePacks i
 The ComfyUI Cancel/Stop button now interrupts the per-frame loops in `nukemax/nodes/essentials/__init__.py`, `nukemax/nodes/io/exr_sequence.py`, `nukemax/nodes/keying/detonate_matte.py`, `nukemax/nodes/lens/detonate_warp.py`, `nukemax/nodes/lens/optics_look.py`, `nukemax/nodes/lens/radiance_lens.py`, `nukemax/nodes/mocha/__init__.py`, `nukemax/nodes/roto/__init__.py`
 (each loop now runs ComfyUI's interrupt check once per frame).
 Outputs are unchanged: measured bit-identical against the previous code.
+2026-12-22 (f2b2905): Stop also reaches 56 more heavy loops in 30 files (blur, height-field shadow/AO, spline raster, Retime blend, Two-Shot Pass Comp, EXR/Pro writers, Handoff, viewer frame store, roto, HDR, lens, relight and others); outputs measured equal on CPU (6 probed nodes).
