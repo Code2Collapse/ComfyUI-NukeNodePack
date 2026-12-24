@@ -738,3 +738,7 @@ The ComfyUI Cancel/Stop button now interrupts the per-frame loops in `nukemax/no
 (each loop now runs ComfyUI's interrupt check once per frame).
 Outputs are unchanged: measured bit-identical against the previous code.
 2026-12-22 (f2b2905): Stop also reaches 56 more heavy loops in 30 files (blur, height-field shadow/AO, spline raster, Retime blend, Two-Shot Pass Comp, EXR/Pro writers, Handoff, viewer frame store, roto, HDR, lens, relight and others); outputs measured equal on CPU (6 probed nodes).
+
+## Fix 2026-12-24: digit-named movies load as video (L9.651)
+
+- The shared video core now loads a movie whose name ends in digits (for example `SC_78_xxx_crp_3164.mov`) as a video instead of an image sequence that OpenImageIO cannot read. Image sequences still group. Defaults unchanged.
