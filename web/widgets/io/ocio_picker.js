@@ -15,15 +15,11 @@ const FIELDS = {
     NukeMax_OCIOLookTransform: ["in_colorspace", "out_colorspace", "look"],
     NukeMax_Read: ["colour_space", "convert_to"],
     NukeMax_Write: ["convert_from", "colour_space"],
-    NukeMax_WriteEXRPro: ["convert_from", "colour_space"],
-    NukeMax_OCIORead: ["source_space", "working_space"],
-    NukeMax_OCIOWrite: ["input_space", "output_space"],
     // L7.11 slice 7: the sequence / video I/O nodes convert with apply_colorspace_convert, which reads $OCIO or the
     // built-in studio config - the same config the lists route answers for an empty `config`.
     NukeMax_EXRSequenceLoad: ["ocio_input_colorspace", "ocio_output_colorspace"],
     NukeMax_EXRSequenceSave: ["ocio_input_colorspace", "ocio_output_colorspace"],
     NukeMax_ProResSave: ["ocio_input_colorspace", "ocio_output_colorspace"],
-    NukeMax_VideoSequenceLoad: ["ocio_input_colorspace", "ocio_output_colorspace"],
 };
 
 let lastPointer = { clientX: 200, clientY: 200 };
@@ -33,9 +29,60 @@ function widget(node, name) {
     return (node.widgets || []).find((w) => w.name === name);
 }
 
+function setWidgetVis(node, w, visible) {
+    if (!w) return;
+    const show = !!visible;
+    if (w.__c2cCard && !w.__c2cCard.disposed) {
+        w.__c2cWanted = show;
+        if (show) delete w.__mec_hidden; else w.__mec_hidden = true;
+        w.__c2cCard.refreshSoon?.();
+        return;
+    }
+    w.__c2cWanted = show;
+    if (!("__nmOrigVis" in w)) {
+        w.__nmOrigVis = { computeSize: w.computeSize, computeLayoutSize: w.computeLayoutSize, draw: w.draw };
+    }
+    if (show) {
+        w.hidden = false;
+        if (w.options) w.options.hidden = false;
+        if (w.__nmOrigVis.computeSize === undefined) delete w.computeSize; else w.computeSize = w.__nmOrigVis.computeSize;
+        if (w.__nmOrigVis.computeLayoutSize === undefined) delete w.computeLayoutSize; else w.computeLayoutSize = w.__nmOrigVis.computeLayoutSize;
+        if (w.__nmOrigVis.draw === undefined) delete w.draw; else w.draw = w.__nmOrigVis.draw;
+        if (w.element) w.element.style.display = "";
+    } else {
+        w.hidden = true;
+        w.options = w.options || {};
+        w.options.hidden = true;
+        w.computeSize = () => [0, -4];
+        w.computeLayoutSize = () => ({ minWidth: 0, minHeight: 0 });
+        w.draw = () => {};
+        if (w.element) w.element.style.display = "none";
+    }
+}
+
+function syncReadWriteVisibility(node) {
+    if (node.comfyClass === "NukeMax_Read") {
+        for (const name of ["colour_space", "convert_to", "ocio_config"]) {
+            setWidgetVis(node, widget(node, name), true);
+        }
+        const rf = String(widget(node, "range_from")?.value || "frame_range");
+        const isFirstLast = rf === "first_frame - last_frame";
+        setWidgetVis(node, widget(node, "first_frame"), isFirstLast);
+        setWidgetVis(node, widget(node, "last_frame"), isFirstLast);
+        setWidgetVis(node, widget(node, "frame_range"), rf === "frame_range");
+        node.setDirtyCanvas?.(true, true);
+    } else if (node.comfyClass === "NukeMax_Write") {
+        const isExr = String(widget(node, "format")?.value || "").toLowerCase() === "exr";
+        for (const name of ["layout", "passes_to_write", "data_passes_float", "alpha_mode", "embed_metadata"]) {
+            setWidgetVis(node, widget(node, name), isExr);
+        }
+        node.setDirtyCanvas?.(true, true);
+    }
+}
+
 /** The config this node's lists come from. */
 function configOf(node) {
-    const slot = (node.inputs || []).findIndex((i) => i.name === "ocio_config");
+    const slot = (node.inputs || []).findIndex((i) => i.name === "ocio_config" || i.name === "ocio_config_obj");
     if (slot >= 0) {
         const link = node.getInputLink?.(slot) ?? (node.inputs[slot].link != null ? node.graph?.links?.[node.inputs[slot].link] : null);
         const src = link ? node.graph?.getNodeById?.(link.origin_id) : null;
@@ -121,7 +168,7 @@ app.registerExtension({
         if (b) b.serialize = false;
         // a connected Config Manager wins over the node's own config choice: say so on that widget
         const cfgW = widget(node, "config");
-        const slot = (node.inputs || []).findIndex((i) => i.name === "ocio_config");
+        const slot = (node.inputs || []).findIndex((i) => i.name === "ocio_config" || i.name === "ocio_config_obj");
         if (cfgW && slot >= 0) {
             const plain = cfgW.label || cfgW.name;
             const mark = () => {
@@ -137,6 +184,27 @@ app.registerExtension({
                 return r;
             };
             requestAnimationFrame(mark);
+        }
+        if (node.comfyClass === "NukeMax_Read" || node.comfyClass === "NukeMax_Write") {
+            const trigger = node.comfyClass === "NukeMax_Read" ? "range_from" : "format";
+            const tw = widget(node, trigger);
+            if (tw && !tw.__nmOcioVisHooked) {
+                tw.__nmOcioVisHooked = true;
+                const prevCb = tw.callback;
+                tw.callback = function (...a) {
+                    const r = prevCb?.apply(this, a);
+                    syncReadWriteVisibility(node);
+                    return r;
+                };
+            }
+            const prevCfg = node.onConfigure;
+            node.onConfigure = function (...a) {
+                const r = prevCfg?.apply(this, a);
+                syncReadWriteVisibility(this);
+                return r;
+            };
+            syncReadWriteVisibility(node);
+            queueMicrotask(() => syncReadWriteVisibility(node));
         }
     },
 });

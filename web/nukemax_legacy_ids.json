@@ -4,24 +4,77 @@
   "new_node_id": "NukeMax_EXRMetadataReaderPro",
   "note": "D0.48 slice 8: EXR Metadata Reader is now NukeMax EXR Metadata Reader Pro (mode 'server path', same file). Its outputs moved: metadata_json -> metadata_json (last), channels_csv -> channels_csv; width / height unchanged. On a server reachable from other machines, the path must sit inside the C2C media roots.",
   "old_widget_layouts": [
-   ["file_path", "force_pure_python", "include_oiio_attrs"],
-   ["file_path", "force_pure_python"]
+   [
+    "file_path",
+    "force_pure_python",
+    "include_oiio_attrs"
+   ],
+   [
+    "file_path",
+    "force_pure_python"
+   ]
   ],
-  "new_widgets": ["file", "mode", "server_path", "include_oiio_attrs", "force_pure_python"],
-  "rename": {"file_path": "server_path"},
-  "set": {"file": "", "mode": "server path"},
-  "defaults": {"include_oiio_attrs": false, "force_pure_python": false},
-  "outputs": {"0": 8, "1": 1, "2": 2, "3": 7},
+  "new_widgets": [
+   "file",
+   "mode",
+   "server_path",
+   "include_oiio_attrs",
+   "force_pure_python"
+  ],
+  "rename": {
+   "file_path": "server_path"
+  },
+  "set": {
+   "file": "",
+   "mode": "server path"
+  },
+  "defaults": {
+   "include_oiio_attrs": false,
+   "force_pure_python": false
+  },
+  "outputs": {
+   "0": 8,
+   "1": 1,
+   "2": 2,
+   "3": 7
+  },
   "new_outputs": [
-   {"name": "metadata", "type": "STRING"},
-   {"name": "width", "type": "INT"},
-   {"name": "height", "type": "INT"},
-   {"name": "part_count", "type": "INT"},
-   {"name": "channels", "type": "STRING"},
-   {"name": "compression", "type": "STRING"},
-   {"name": "timecode", "type": "STRING"},
-   {"name": "channels_csv", "type": "STRING"},
-   {"name": "metadata_json", "type": "STRING"}
+   {
+    "name": "metadata",
+    "type": "STRING"
+   },
+   {
+    "name": "width",
+    "type": "INT"
+   },
+   {
+    "name": "height",
+    "type": "INT"
+   },
+   {
+    "name": "part_count",
+    "type": "INT"
+   },
+   {
+    "name": "channels",
+    "type": "STRING"
+   },
+   {
+    "name": "compression",
+    "type": "STRING"
+   },
+   {
+    "name": "timecode",
+    "type": "STRING"
+   },
+   {
+    "name": "channels_csv",
+    "type": "STRING"
+   },
+   {
+    "name": "metadata_json",
+    "type": "STRING"
+   }
   ]
  },
  {
@@ -29,19 +82,1012 @@
   "new_node_id": "NukeMax_LUTApply",
   "note": "D0.48 slice 9: LUT Apply (.cube) (C2C) is now NukeMax LUT Apply (.cube) with interpolation 'linear (per channel)' (the old maths, bit for bit) and the same file in native_lut_path; strength is mix. Its info_json output is the new info_json (last).",
   "old_widget_layouts": [
-   ["lut_path", "strength"],
-   ["lut_path"]
+   [
+    "lut_path",
+    "strength"
+   ],
+   [
+    "lut_path"
+   ]
   ],
-  "new_widgets": ["lut_file", "interpolation", "above_domain", "mix", "native_lut_path", "lut_file_b", "blend_factor", "blend_mode"],
-  "rename": {"lut_path": "native_lut_path", "strength": "mix"},
-  "set": {"lut_file": "", "interpolation": "linear (per channel)", "above_domain": "clamp"},
-  "defaults": {"mix": 1.0, "lut_file_b": "none", "blend_factor": 0.5, "blend_mode": "Linear"},
-  "fill_required": ["mix"],
-  "outputs": {"0": 0, "1": 2},
+  "new_widgets": [
+   "lut_file",
+   "interpolation",
+   "above_domain",
+   "mix",
+   "native_lut_path",
+   "lut_file_b",
+   "blend_factor",
+   "blend_mode"
+  ],
+  "rename": {
+   "lut_path": "native_lut_path",
+   "strength": "mix"
+  },
+  "set": {
+   "lut_file": "",
+   "interpolation": "linear (per channel)",
+   "above_domain": "clamp"
+  },
+  "defaults": {
+   "mix": 1.0,
+   "lut_file_b": "none",
+   "blend_factor": 0.5,
+   "blend_mode": "Linear"
+  },
+  "fill_required": [
+   "mix"
+  ],
+  "outputs": {
+   "0": 0,
+   "1": 2
+  },
   "new_outputs": [
-   {"name": "image", "type": "IMAGE"},
-   {"name": "info", "type": "STRING"},
-   {"name": "info_json", "type": "STRING"}
+   {
+    "name": "image",
+    "type": "IMAGE"
+   },
+   {
+    "name": "info",
+    "type": "STRING"
+   },
+   {
+    "name": "info_json",
+    "type": "STRING"
+   }
+  ]
+ },
+ {
+  "old_node_id": "NukeMax_Viewer",
+  "new_node_id": "NukeMax_ViewerPro",
+  "note": "D0.48: Viewer (NukeMax) is now Viewer Pro with \"Apply view to output\" on: its image and readout outputs are the same, bit for bit. The typed overlay note (overlay_text) is not shown any more.",
+  "old_widget_layouts": [
+   [
+    "channel",
+    "gamma",
+    "gain",
+    "show_overlay",
+    "overlay_text",
+    "probe_x",
+    "probe_y",
+    "probe_radius",
+    "probe_frame"
+   ],
+   [
+    "channel",
+    "gamma",
+    "gain",
+    "show_overlay",
+    "overlay_text"
+   ]
+  ],
+  "new_widgets": [
+   "frame_numbers",
+   "fps",
+   "apply_view_adjustment",
+   "exposure",
+   "gamma",
+   "gain",
+   "show_overlay",
+   "output_channel",
+   "probe_x",
+   "probe_y",
+   "probe_radius",
+   "probe_frame"
+  ],
+  "rename": {
+   "channel": "output_channel",
+   "mask": "overlay_mask"
+  },
+  "set": {
+   "apply_view_adjustment": true
+  },
+  "defaults": {
+   "frame_numbers": "",
+   "fps": 0.0,
+   "exposure": 0.0,
+   "probe_x": -1,
+   "probe_y": -1,
+   "probe_radius": 0,
+   "probe_frame": 0
+  },
+  "outputs": {
+   "0": 0,
+   "1": 1
+  },
+  "new_outputs": [
+   {
+    "name": "image",
+    "type": "IMAGE"
+   },
+   {
+    "name": "readout",
+    "type": "STRING"
+   }
+  ]
+ },
+ {
+  "old_node_id": "NukeMax_ReadEXRPro",
+  "new_node_id": "NukeMax_Read",
+  "note": "D0.48: NukeMax Read EXR Pro is now NukeMax Read: same file, frames, alpha and layers. The metadata text has a few more keys.",
+  "old_widget_layouts": [
+   [
+    "file",
+    "mode",
+    "layer",
+    "frame_range",
+    "server_path"
+   ]
+  ],
+  "new_widgets": [
+   "file",
+   "source",
+   "mode",
+   "frame_range",
+   "missing_frames",
+   "outside_range",
+   "frame_shift",
+   "server_path",
+   "layer",
+   "sequence_fps",
+   "colour_space",
+   "convert_to",
+   "ocio_config",
+   "colour_management",
+   "range_from",
+   "first_frame",
+   "last_frame",
+   "pass_1",
+   "pass_2",
+   "pass_3",
+   "pass_4"
+  ],
+  "rename": {},
+  "derive": {
+   "source": {
+    "from": "mode",
+    "table": {
+     "server path": "server path",
+     "*": "input folder"
+    }
+   },
+   "mode": {
+    "from": "mode",
+    "table": {
+     "file (input folder)": "single frame",
+     "sequence (input folder)": "sequence",
+     "*": "auto"
+    }
+   },
+   "missing_frames": {
+    "from": "frame_range",
+    "table": {
+     "": "skip",
+     "*": "error"
+    }
+   }
+  },
+  "defaults": {
+   "outside_range": "hold",
+   "frame_shift": 0,
+   "sequence_fps": 0.0,
+   "colour_space": "",
+   "convert_to": "",
+   "ocio_config": "",
+   "colour_management": "manual",
+   "range_from": "frame_range",
+   "first_frame": 0,
+   "last_frame": 0,
+   "pass_1": "",
+   "pass_2": "",
+   "pass_3": "",
+   "pass_4": ""
+  },
+  "fill_required": [
+   "outside_range",
+   "frame_shift"
+  ],
+  "outputs": {
+   "0": 0,
+   "1": 1,
+   "2": 2,
+   "3": 4,
+   "4": 6
+  },
+  "new_outputs": [
+   {
+    "name": "image",
+    "type": "IMAGE"
+   },
+   {
+    "name": "alpha",
+    "type": "MASK"
+   },
+   {
+    "name": "passes",
+    "type": "C2C_EXR_PASSES"
+   },
+   {
+    "name": "audio",
+    "type": "AUDIO"
+   },
+   {
+    "name": "metadata",
+    "type": "STRING"
+   },
+   {
+    "name": "frame_numbers",
+    "type": "STRING"
+   },
+   {
+    "name": "frame_count",
+    "type": "INT"
+   },
+   {
+    "name": "fps",
+    "type": "FLOAT"
+   },
+   {
+    "name": "video",
+    "type": "VIDEO"
+   },
+   {
+    "name": "first_frame",
+    "type": "INT"
+   },
+   {
+    "name": "last_frame",
+    "type": "INT"
+   },
+   {
+    "name": "pass_names",
+    "type": "STRING"
+   },
+   {
+    "name": "pass_1",
+    "type": "IMAGE"
+   },
+   {
+    "name": "pass_2",
+    "type": "IMAGE"
+   },
+   {
+    "name": "pass_3",
+    "type": "IMAGE"
+   },
+   {
+    "name": "pass_4",
+    "type": "IMAGE"
+   }
+  ]
+ },
+ {
+  "old_node_id": "NukeMax_OCIORead",
+  "new_node_id": "NukeMax_Read",
+  "note": "D0.48: NukeMax OCIO Read is now NukeMax Read with colour_management 'auto (OCIO)': same result.",
+  "old_widget_layouts": [
+   [
+    "file",
+    "source",
+    "mode",
+    "frame_range",
+    "missing_frames",
+    "outside_range",
+    "frame_shift",
+    "server_path",
+    "layer",
+    "sequence_fps",
+    "source_space",
+    "working_space"
+   ]
+  ],
+  "new_widgets": [
+   "file",
+   "source",
+   "mode",
+   "frame_range",
+   "missing_frames",
+   "outside_range",
+   "frame_shift",
+   "server_path",
+   "layer",
+   "sequence_fps",
+   "colour_space",
+   "convert_to",
+   "ocio_config",
+   "colour_management",
+   "range_from",
+   "first_frame",
+   "last_frame",
+   "pass_1",
+   "pass_2",
+   "pass_3",
+   "pass_4"
+  ],
+  "rename": {
+   "source_space": "colour_space",
+   "working_space": "convert_to",
+   "ocio_config": "ocio_config_obj"
+  },
+  "set": {
+   "colour_management": "auto (OCIO)"
+  },
+  "defaults": {
+   "ocio_config": "",
+   "range_from": "frame_range",
+   "first_frame": 0,
+   "last_frame": 0,
+   "pass_1": "",
+   "pass_2": "",
+   "pass_3": "",
+   "pass_4": ""
+  },
+  "fill_required": [],
+  "outputs": {
+   "0": 0,
+   "1": 1,
+   "2": 2,
+   "3": 3,
+   "4": 8,
+   "5": 4,
+   "6": 5,
+   "7": 6,
+   "8": 7
+  },
+  "new_outputs": [
+   {
+    "name": "image",
+    "type": "IMAGE"
+   },
+   {
+    "name": "alpha",
+    "type": "MASK"
+   },
+   {
+    "name": "passes",
+    "type": "C2C_EXR_PASSES"
+   },
+   {
+    "name": "audio",
+    "type": "AUDIO"
+   },
+   {
+    "name": "metadata",
+    "type": "STRING"
+   },
+   {
+    "name": "frame_numbers",
+    "type": "STRING"
+   },
+   {
+    "name": "frame_count",
+    "type": "INT"
+   },
+   {
+    "name": "fps",
+    "type": "FLOAT"
+   },
+   {
+    "name": "video",
+    "type": "VIDEO"
+   },
+   {
+    "name": "first_frame",
+    "type": "INT"
+   },
+   {
+    "name": "last_frame",
+    "type": "INT"
+   },
+   {
+    "name": "pass_names",
+    "type": "STRING"
+   },
+   {
+    "name": "pass_1",
+    "type": "IMAGE"
+   },
+   {
+    "name": "pass_2",
+    "type": "IMAGE"
+   },
+   {
+    "name": "pass_3",
+    "type": "IMAGE"
+   },
+   {
+    "name": "pass_4",
+    "type": "IMAGE"
+   }
+  ]
+ },
+ {
+  "old_node_id": "NukeMax_VideoSequenceLoad",
+  "new_node_id": "NukeMax_Read",
+  "note": "D0.48: Video Sequence Load is now NukeMax Read (mode video). Frames are read at the file's full bit depth instead of 8 bits, so pixel values differ very slightly. On a server reachable from other machines, the path must sit inside the C2C media roots.",
+  "old_widget_layouts": [
+   [
+    "file_path",
+    "frame_mode",
+    "first_frame",
+    "last_frame",
+    "ocio_input_colorspace",
+    "ocio_output_colorspace"
+   ]
+  ],
+  "new_widgets": [
+   "file",
+   "source",
+   "mode",
+   "frame_range",
+   "missing_frames",
+   "outside_range",
+   "frame_shift",
+   "server_path",
+   "layer",
+   "sequence_fps",
+   "colour_space",
+   "convert_to",
+   "ocio_config",
+   "colour_management",
+   "range_from",
+   "first_frame",
+   "last_frame",
+   "pass_1",
+   "pass_2",
+   "pass_3",
+   "pass_4"
+  ],
+  "rename": {
+   "file_path": "server_path",
+   "frame_mode": "range_from",
+   "ocio_input_colorspace": "colour_space",
+   "ocio_output_colorspace": "convert_to"
+  },
+  "values": {
+   "range_from": {
+    "all": "everything",
+    "range": "first_frame - last_frame"
+   }
+  },
+  "derive": {
+   "convert_to": {
+    "from": "ocio_input_colorspace",
+    "table": {
+     "": ""
+    }
+   }
+  },
+  "set": {
+   "file": "",
+   "source": "server path",
+   "mode": "video"
+  },
+  "defaults": {
+   "frame_range": "",
+   "missing_frames": "error",
+   "outside_range": "hold",
+   "frame_shift": 0,
+   "layer": "auto",
+   "sequence_fps": 0.0,
+   "ocio_config": "",
+   "colour_management": "manual",
+   "pass_1": "",
+   "pass_2": "",
+   "pass_3": "",
+   "pass_4": ""
+  },
+  "fill_required": [
+   "frame_range",
+   "missing_frames",
+   "outside_range",
+   "frame_shift"
+  ],
+  "outputs": {
+   "0": 0,
+   "1": 6,
+   "2": 9,
+   "3": 10
+  },
+  "new_outputs": [
+   {
+    "name": "image",
+    "type": "IMAGE"
+   },
+   {
+    "name": "alpha",
+    "type": "MASK"
+   },
+   {
+    "name": "passes",
+    "type": "C2C_EXR_PASSES"
+   },
+   {
+    "name": "audio",
+    "type": "AUDIO"
+   },
+   {
+    "name": "metadata",
+    "type": "STRING"
+   },
+   {
+    "name": "frame_numbers",
+    "type": "STRING"
+   },
+   {
+    "name": "frame_count",
+    "type": "INT"
+   },
+   {
+    "name": "fps",
+    "type": "FLOAT"
+   },
+   {
+    "name": "video",
+    "type": "VIDEO"
+   },
+   {
+    "name": "first_frame",
+    "type": "INT"
+   },
+   {
+    "name": "last_frame",
+    "type": "INT"
+   },
+   {
+    "name": "pass_names",
+    "type": "STRING"
+   },
+   {
+    "name": "pass_1",
+    "type": "IMAGE"
+   },
+   {
+    "name": "pass_2",
+    "type": "IMAGE"
+   },
+   {
+    "name": "pass_3",
+    "type": "IMAGE"
+   },
+   {
+    "name": "pass_4",
+    "type": "IMAGE"
+   }
+  ]
+ },
+ {
+  "old_node_id": "NukeMax_EXRPassReader",
+  "new_node_id": "NukeMax_Read",
+  "note": "D0.48: NukeMax EXR Pass Reader is now NukeMax Read: same beauty, passes and pass_1 to pass_4.",
+  "old_widget_layouts": [
+   [
+    "file",
+    "mode",
+    "pass_1",
+    "pass_2",
+    "pass_3",
+    "pass_4",
+    "frame_range",
+    "server_path"
+   ]
+  ],
+  "new_widgets": [
+   "file",
+   "source",
+   "mode",
+   "frame_range",
+   "missing_frames",
+   "outside_range",
+   "frame_shift",
+   "server_path",
+   "layer",
+   "sequence_fps",
+   "colour_space",
+   "convert_to",
+   "ocio_config",
+   "colour_management",
+   "range_from",
+   "first_frame",
+   "last_frame",
+   "pass_1",
+   "pass_2",
+   "pass_3",
+   "pass_4"
+  ],
+  "rename": {},
+  "derive": {
+   "source": {
+    "from": "mode",
+    "table": {
+     "server path": "server path",
+     "*": "input folder"
+    }
+   },
+   "mode": {
+    "from": "mode",
+    "table": {
+     "file (input folder)": "single frame",
+     "sequence (input folder)": "sequence",
+     "*": "auto"
+    }
+   },
+   "missing_frames": {
+    "from": "frame_range",
+    "table": {
+     "": "skip",
+     "*": "error"
+    }
+   }
+  },
+  "defaults": {
+   "frame_range": "",
+   "outside_range": "hold",
+   "frame_shift": 0,
+   "layer": "auto",
+   "sequence_fps": 0.0,
+   "colour_space": "",
+   "convert_to": "",
+   "ocio_config": "",
+   "colour_management": "manual",
+   "range_from": "frame_range",
+   "first_frame": 0,
+   "last_frame": 0
+  },
+  "fill_required": [
+   "frame_range",
+   "outside_range",
+   "frame_shift"
+  ],
+  "outputs": {
+   "0": 0,
+   "1": 2,
+   "2": 11,
+   "3": 4,
+   "4": 12,
+   "5": 13,
+   "6": 14,
+   "7": 15
+  },
+  "new_outputs": [
+   {
+    "name": "image",
+    "type": "IMAGE"
+   },
+   {
+    "name": "alpha",
+    "type": "MASK"
+   },
+   {
+    "name": "passes",
+    "type": "C2C_EXR_PASSES"
+   },
+   {
+    "name": "audio",
+    "type": "AUDIO"
+   },
+   {
+    "name": "metadata",
+    "type": "STRING"
+   },
+   {
+    "name": "frame_numbers",
+    "type": "STRING"
+   },
+   {
+    "name": "frame_count",
+    "type": "INT"
+   },
+   {
+    "name": "fps",
+    "type": "FLOAT"
+   },
+   {
+    "name": "video",
+    "type": "VIDEO"
+   },
+   {
+    "name": "first_frame",
+    "type": "INT"
+   },
+   {
+    "name": "last_frame",
+    "type": "INT"
+   },
+   {
+    "name": "pass_names",
+    "type": "STRING"
+   },
+   {
+    "name": "pass_1",
+    "type": "IMAGE"
+   },
+   {
+    "name": "pass_2",
+    "type": "IMAGE"
+   },
+   {
+    "name": "pass_3",
+    "type": "IMAGE"
+   },
+   {
+    "name": "pass_4",
+    "type": "IMAGE"
+   }
+  ]
+ },
+ {
+  "old_node_id": "NukeMax_OCIOWrite",
+  "new_node_id": "NukeMax_Write",
+  "note": "D0.48: NukeMax OCIO Write is now NukeMax Write with colour_management 'auto (OCIO)': same files.",
+  "old_widget_layouts": [
+   [
+    "format",
+    "output_dir",
+    "filename",
+    "bit_depth",
+    "compression",
+    "quality",
+    "frame_pattern",
+    "frame_start",
+    "padding",
+    "fps",
+    "versioning",
+    "overwrite",
+    "sidecar",
+    "frame_numbers",
+    "frame_range",
+    "version",
+    "input_space",
+    "output_space"
+   ]
+  ],
+  "new_widgets": [
+   "format",
+   "output_dir",
+   "filename",
+   "bit_depth",
+   "compression",
+   "quality",
+   "frame_pattern",
+   "frame_start",
+   "padding",
+   "fps",
+   "versioning",
+   "overwrite",
+   "sidecar",
+   "frame_numbers",
+   "frame_range",
+   "version",
+   "colour_space",
+   "convert_from",
+   "ocio_config",
+   "colour_management",
+   "layout",
+   "passes_to_write",
+   "data_passes_float",
+   "alpha_mode",
+   "embed_metadata"
+  ],
+  "rename": {
+   "input_space": "convert_from",
+   "output_space": "colour_space",
+   "ocio_config": "ocio_config_obj"
+  },
+  "set": {
+   "colour_management": "auto (OCIO)"
+  },
+  "defaults": {
+   "frame_numbers": "",
+   "frame_range": "",
+   "version": 0,
+   "colour_space": "",
+   "convert_from": "",
+   "ocio_config": "",
+   "layout": "single part (layers as channels)",
+   "passes_to_write": "",
+   "data_passes_float": true,
+   "alpha_mode": "write as given",
+   "embed_metadata": "source header + writer keys"
+  },
+  "fill_required": [],
+  "outputs": {
+   "0": 0,
+   "1": 1,
+   "2": 2,
+   "3": 3,
+   "4": 4
+  },
+  "new_outputs": [
+   {
+    "name": "manifest",
+    "type": "STRING"
+   },
+   {
+    "name": "written_paths",
+    "type": "STRING"
+   },
+   {
+    "name": "frame_count",
+    "type": "INT"
+   },
+   {
+    "name": "backend",
+    "type": "STRING"
+   },
+   {
+    "name": "metadata_report",
+    "type": "STRING"
+   }
+  ]
+ },
+ {
+  "old_node_id": "NukeMax_WriteEXRPro",
+  "new_node_id": "NukeMax_Write",
+  "note": "D0.48: NukeMax Write EXR Pro is now NukeMax Write with format exr: same files.",
+  "old_widget_layouts": [
+   [
+    "output_dir",
+    "filename",
+    "frame_pattern",
+    "frame_start",
+    "padding",
+    "bit_depth",
+    "compression",
+    "layout",
+    "versioning",
+    "overwrite",
+    "sidecar",
+    "frame_numbers",
+    "version",
+    "passes_to_write",
+    "data_passes_float",
+    "alpha_mode",
+    "colour_space",
+    "convert_from",
+    "ocio_config",
+    "fps",
+    "embed_metadata"
+   ]
+  ],
+  "new_widgets": [
+   "format",
+   "output_dir",
+   "filename",
+   "bit_depth",
+   "compression",
+   "quality",
+   "frame_pattern",
+   "frame_start",
+   "padding",
+   "fps",
+   "versioning",
+   "overwrite",
+   "sidecar",
+   "frame_numbers",
+   "frame_range",
+   "version",
+   "colour_space",
+   "convert_from",
+   "ocio_config",
+   "colour_management",
+   "layout",
+   "passes_to_write",
+   "data_passes_float",
+   "alpha_mode",
+   "embed_metadata"
+  ],
+  "rename": {},
+  "values": {
+   "bit_depth": {
+    "half (16-bit float)": "half float",
+    "float (32-bit)": "32-bit float"
+   },
+   "versioning": {
+    "new version folder (name_v###)": "new version (name_v###)",
+    "none (plain names)": "none (plain names)"
+   },
+   "frame_pattern": {
+    "name.####.exr": "name.####.ext",
+    "name_####.exr": "name_####.ext"
+   }
+  },
+  "set": {
+   "format": "exr"
+  },
+  "defaults": {
+   "quality": 90,
+   "fps": 0.0,
+   "frame_numbers": "",
+   "frame_range": "",
+   "version": 0,
+   "colour_space": "",
+   "convert_from": "",
+   "ocio_config": "",
+   "colour_management": "manual",
+   "passes_to_write": "",
+   "data_passes_float": true,
+   "alpha_mode": "write as given",
+   "embed_metadata": "source header + writer keys"
+  },
+  "fill_required": [
+   "quality",
+   "fps"
+  ],
+  "outputs": {
+   "0": 0,
+   "1": 1,
+   "2": 2,
+   "3": 3,
+   "4": 4
+  },
+  "new_outputs": [
+   {
+    "name": "manifest",
+    "type": "STRING"
+   },
+   {
+    "name": "written_paths",
+    "type": "STRING"
+   },
+   {
+    "name": "frame_count",
+    "type": "INT"
+   },
+   {
+    "name": "backend",
+    "type": "STRING"
+   },
+   {
+    "name": "metadata_report",
+    "type": "STRING"
+   }
+  ]
+ },
+ {
+  "old_node_id": "DifferenceMatteMEC",
+  "new_node_id": "NukeMax_Difference",
+  "note": "D0.48: Difference Matte (C2C) is now Difference (NukeMax) with metric l2 or l1: the same mask.",
+  "old_widget_layouts": [
+   [
+    "metric",
+    "threshold",
+    "softness"
+   ]
+  ],
+  "new_widgets": [
+   "gain",
+   "threshold",
+   "metric",
+   "softness"
+  ],
+  "rename": {
+   "image_a": "image",
+   "image_b": "clean_plate"
+  },
+  "defaults": {
+   "gain": 4.0,
+   "threshold": 0.05,
+   "metric": "l2",
+   "softness": 0.05
+  },
+  "fill_required": [
+   "gain",
+   "threshold",
+   "metric"
+  ],
+  "outputs": {
+   "0": 1
+  },
+  "new_outputs": [
+   {
+    "name": "image",
+    "type": "IMAGE"
+   },
+   {
+    "name": "matte",
+    "type": "MASK"
+   }
   ]
  }
 ]

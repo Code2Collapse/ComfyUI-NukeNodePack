@@ -15,6 +15,7 @@
  *   set      {new widget name: value}      values the old node had no widget for but the successor needs
  *   defaults {new widget name: value}      for successor widgets the old node lacked
  *   values   {new widget name: {old value: new value}}
+ *   derive   {new widget name: {from: "OLD widget name", table: {oldValue: newValue, "*": anyOther}}}
  *   fill_required [new input names]          API prompts only (nukemax/legacy_ids.py): a required successor input the
  *                                           old node had as optional gets its `defaults` value when omitted
  *   outputs  {old output slot: new output slot};  new_outputs [{name, type}] - the successor's outputs, in order
@@ -64,6 +65,12 @@ export function migrateNode(node, row, links) {
     (names || []).forEach((n, i) => saved.set(rename[n] ?? n, vals[i]));
     for (const [w, table] of Object.entries(row.values || {})) {
       if (saved.has(w) && has(table, String(saved.get(w)))) saved.set(w, table[String(saved.get(w))]);
+    }
+    const raw = new Map((names || []).map((n, i) => [n, vals[i]]));
+    for (const [w, d] of Object.entries(row.derive || {})) {
+      const k = String(raw.get(d.from) ?? "");
+      const v = has(d.table, k) ? d.table[k] : d.table["*"];
+      if (v !== undefined) saved.set(w, v);
     }
     for (const [w, v] of Object.entries(row.set || {})) saved.set(w, v);
     node.widgets_values = row.new_widgets.map((n) => (saved.has(n) ? saved.get(n) : (row.defaults || {})[n]));

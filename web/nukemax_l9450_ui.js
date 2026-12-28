@@ -16,6 +16,7 @@ import { app } from "../../scripts/app.js";
 const THREE_PT = "NukeMax_ThreePointRelight";
 const RELIGHT = "NukeMax_ReLight2D";
 const CA_NODE = "NukeMax_ChromaticAberration";
+const DIFF_NODE = "NukeMax_Difference";
 
 const SHADOW_AO_WIDGETS = ["shadow_height_scale", "shadow_softness", "ao_radius", "ao_directional_bias"];
 const FRESNEL_WIDGETS = ["fresnel_power", "specular_strength", "specular_roughness", "light_elevation_deg", "normals_green_up"];
@@ -71,6 +72,44 @@ function syncRelight(node) {
     node.setDirtyCanvas?.(true, true);
 }
 
+function setWidgetVis(w, visible) {
+    if (!w) return;
+    const show = !!visible;
+    if (w.__c2cCard && !w.__c2cCard.disposed) {
+        w.__c2cWanted = show;
+        if (show) delete w.__mec_hidden; else w.__mec_hidden = true;
+        w.__c2cCard.refreshSoon?.();
+        return;
+    }
+    w.__c2cWanted = show;
+    if (!("__nmOrigVis" in w)) {
+        w.__nmOrigVis = { computeSize: w.computeSize, computeLayoutSize: w.computeLayoutSize, draw: w.draw };
+    }
+    if (show) {
+        w.hidden = false;
+        if (w.options) w.options.hidden = false;
+        if (w.__nmOrigVis.computeSize === undefined) delete w.computeSize; else w.computeSize = w.__nmOrigVis.computeSize;
+        if (w.__nmOrigVis.computeLayoutSize === undefined) delete w.computeLayoutSize; else w.computeLayoutSize = w.__nmOrigVis.computeLayoutSize;
+        if (w.__nmOrigVis.draw === undefined) delete w.draw; else w.draw = w.__nmOrigVis.draw;
+        if (w.element) w.element.style.display = "";
+    } else {
+        w.hidden = true;
+        w.options = w.options || {};
+        w.options.hidden = true;
+        w.computeSize = () => [0, -4];
+        w.computeLayoutSize = () => ({ minWidth: 0, minHeight: 0 });
+        w.draw = () => {};
+        if (w.element) w.element.style.display = "none";
+    }
+}
+
+function syncDifference(node) {
+    const metric = String(getW(node, "metric")?.value || "max");
+    setWidgetVis(getW(node, "softness"), metric === "l2" || metric === "l1");
+    setWidgetVis(getW(node, "gain"), metric === "max");
+    node.setDirtyCanvas?.(true, true);
+}
+
 function syncCA(node) {
     const autoOn = Boolean(getW(node, "auto_measure")?.value);
     setHidden(getW(node, "measure_max_shift"), !autoOn);
@@ -116,7 +155,7 @@ app.registerExtension({
     name: "NukeMax.L9450Batch3UI",
     beforeRegisterNodeDef(nodeType, nodeData) {
         const name = nodeData?.name;
-        if (name !== THREE_PT && name !== RELIGHT && name !== CA_NODE) return;
+        if (name !== THREE_PT && name !== RELIGHT && name !== CA_NODE && name !== DIFF_NODE) return;
 
         const origCreated = nodeType.prototype.onNodeCreated;
         nodeType.prototype.onNodeCreated = function () {
@@ -132,6 +171,10 @@ app.registerExtension({
                 hookWidget(this, "auto_measure", () => syncCA(this));
                 hookWidget(this, "mtf_match", () => syncCA(this));
                 syncCA(this);
+            } else if (name === DIFF_NODE) {
+                hookWidget(this, "metric", () => syncDifference(this));
+                syncDifference(this);
+                queueMicrotask(() => syncDifference(this));
             }
             return r;
         };
@@ -142,6 +185,7 @@ app.registerExtension({
             if (name === THREE_PT) syncThreePoint(this);
             else if (name === RELIGHT) syncRelight(this);
             else if (name === CA_NODE) syncCA(this);
+            else if (name === DIFF_NODE) syncDifference(this);
             return r;
         };
 

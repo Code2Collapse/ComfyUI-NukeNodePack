@@ -18,6 +18,48 @@ import {
 
 const TYPE = "NukeMax_ViewerPro";
 
+function setWidgetVis(node, w, visible) {
+    if (!w) return;
+    const show = !!visible;
+    if (w.__c2cCard && !w.__c2cCard.disposed) {
+        w.__c2cWanted = show;
+        if (show) delete w.__mec_hidden; else w.__mec_hidden = true;
+        w.__c2cCard.refreshSoon?.();
+        return;
+    }
+    w.__c2cWanted = show;
+    if (!("__nmOrigVis" in w)) {
+        w.__nmOrigVis = { computeSize: w.computeSize, computeLayoutSize: w.computeLayoutSize, draw: w.draw };
+    }
+    if (show) {
+        w.hidden = false;
+        if (w.options) w.options.hidden = false;
+        if (w.__nmOrigVis.computeSize === undefined) delete w.computeSize; else w.computeSize = w.__nmOrigVis.computeSize;
+        if (w.__nmOrigVis.computeLayoutSize === undefined) delete w.computeLayoutSize; else w.computeLayoutSize = w.__nmOrigVis.computeLayoutSize;
+        if (w.__nmOrigVis.draw === undefined) delete w.draw; else w.draw = w.__nmOrigVis.draw;
+        if (w.element) w.element.style.display = "";
+    } else {
+        w.hidden = true;
+        w.options = w.options || {};
+        w.options.hidden = true;
+        w.computeSize = () => [0, -4];
+        w.computeLayoutSize = () => ({ minWidth: 0, minHeight: 0 });
+        w.draw = () => {};
+        if (w.element) w.element.style.display = "none";
+    }
+}
+
+function syncApplyWidgets(node) {
+    const on = !!(node.widgets || []).find((x) => x.name === "apply_view_adjustment")?.value;
+    for (const name of ["exposure", "gamma", "gain", "show_overlay", "output_channel"]) {
+        setWidgetVis(node, (node.widgets || []).find((x) => x.name === name), on);
+    }
+    for (const name of ["probe_x", "probe_y", "probe_radius", "probe_frame"]) {
+        setWidgetVis(node, (node.widgets || []).find((x) => x.name === name), true);
+    }
+    node.setDirtyCanvas?.(true, true);
+}
+
 /** Nodes 2.0 sizes a node from its content: an explicit setSize there only adds blank space under the widgets. */
 function vueNodes() {
     try {
@@ -429,6 +471,7 @@ class ViewerPro {
         const set = (n, v) => { const w = this.widget(n); if (w) { w.value = v; w.callback?.(v); } };
         set("exposure", this.o.exposure); set("gamma", this.o.gamma); set("gain", this.o.gain);
         set("apply_view_adjustment", true);
+        syncApplyWidgets(this.node);
         this.paint();
         this.node.setDirtyCanvas?.(true, true);
     }
@@ -802,7 +845,23 @@ app.registerExtension({
             if (m) vp.load(m);
         };
         const pw = node.widgets?.find((x) => x.name === "apply_view_adjustment");
-        if (pw) { const cb = pw.callback; pw.callback = function () { const r = cb?.apply(this, arguments); vp.paint(); return r; }; }
+        if (pw) {
+            const cb = pw.callback;
+            pw.callback = function () {
+                const r = cb?.apply(this, arguments);
+                syncApplyWidgets(node);
+                vp.paint();
+                return r;
+            };
+        }
+        const origCfg = node.onConfigure;
+        node.onConfigure = function () {
+            const r = origCfg?.apply(this, arguments);
+            syncApplyWidgets(this);
+            return r;
+        };
+        syncApplyWidgets(node);
+        queueMicrotask(() => syncApplyWidgets(node));
         const rem = node.onRemoved;
         node.onRemoved = function () { vp.destroy(); return rem?.apply(this, arguments); };
     },

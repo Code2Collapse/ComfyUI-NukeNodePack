@@ -15,17 +15,12 @@ import { ComfyWidgets } from "../../../../scripts/widgets.js";
 // L9.80 slice 4a: NukeMax Read (stills, sequences, video) shares the same buttons on its own routes; the upload is
 // streamed to disk and content-checked server side (POST /nukemax/media/upload_media).
 const READERS = {
-    NukeMax_ReadEXRPro: {
-        upload: "/nukemax/media/upload", list: "/nukemax/media/exr_files", accept: ".exr", label: "Upload EXR…",
-        sequenceMode: ["file (input folder)", "sequence (input folder)"],
-    },
     NukeMax_Read: {
         upload: "/nukemax/media/upload_media", list: "/nukemax/media/files", label: "Upload media…",
         accept: ".exr,.dpx,.tif,.tiff,.png,.jpg,.jpeg,.hdr,.tga,.bmp,.webp,.mov,.mp4,.m4v,.mkv,.webm,.avi,.mxf",
         sequenceMode: null,                              // 'auto' already reads a numbered frame's whole sequence
     },
 };
-READERS.NukeMax_OCIORead = READERS.NukeMax_Read;           // 19.10, slice 5b: the same file side
 
 async function refresh(node, pick) {
     const w = node.widgets?.find((x) => x.name === "file");
@@ -93,10 +88,8 @@ app.registerExtension({
             // Part 19.5's header inspector: the node's summary (sizes, windows, parts, channels, layers) on the node
             NukeMax_EXRMetadataReaderPro: "header summary",
             // Part 19.7: "the node must confirm exactly which files it wrote" - the confirmed list, on the node
-            NukeMax_WriteEXRPro: "written files",
             NukeMax_Write: "written files",              // 19.8, slice 4b: the same confirmation
             NukeMax_OCIOConfigManager: "config summary", // 19.10, slice 5a: source, working space, missing LUTs
-            NukeMax_OCIOWrite: "written files",          // 19.10, slice 5b
             NukeMax_Handoff: "handoff package",          // 19.16, slice 8: what was re-checked and written
         };
         if (BOXES[node.comfyClass]) {
