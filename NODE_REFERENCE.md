@@ -6591,6 +6591,7 @@ Extract grain from a reference plate and re-apply it to target.
 | `intensity` | `FLOAT` | default `1.0`, range 0.0…4.0, step 0.05 | Multiplier on the extracted grain before adding to the target. |
 | `denoise_kernel` | `INT` | default `5`, range 3…15, step 2 | Box-filter kernel size used to estimate denoise(reference); odd values only. |
 | `seed` | `INT` | default `0`, range 0…2147483647 | Seed controlling which reference frame is sampled per target frame. |
+| `protect_edges` | `BOOLEAN` | default `False` | Off: grain = reference minus its blur, which also copies the reference's edges and texture onto the target. On: those places get grain from a flat part of the same reference frame instead. Turn it on when outlines of the reference show up in the result. Needs some flat area in the reference; areas that are much grainier than the rest count as detail. |
 
 **Outputs**
 

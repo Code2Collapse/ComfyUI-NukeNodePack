@@ -56,6 +56,32 @@ def _denoise_box(t: torch.Tensor, k: int = 5) -> torch.Tensor:
     return x.permute(0, 2, 3, 1)
 
 
+def _grain_without_edges(grain: torch.Tensor, k: int, gen: torch.Generator) -> tuple[torch.Tensor, float]:
+    """*grain* [B,H,W,C] with the picture detail (edges, texture) taken out, and the share of pixels replaced.
+
+    Reference minus blur also holds every edge. A pixel counts as picture where the residual around it is clearly
+    stronger than in the quiet part of the same frame; it gets grain from another, quiet place of that frame."""
+    out, replaced = grain.clone(), 0.0
+    H, W = grain.shape[1:3]
+    for i in range(grain.shape[0]):
+        _IC.check()
+        g = grain[i]
+        rms = _denoise_box((g * g).mean(-1, keepdim=True)[None], k)[0, ..., 0].clamp(min=0).sqrt()
+        quiet = float(torch.quantile(rms.flatten()[:: max(1, rms.numel() // 1_000_000)].float(), 0.25))
+        hit = (rms > 1.6 * quiet)
+        replaced += float(hit.float().mean()) / grain.shape[0]
+        todo = hit.clone()
+        for _ in range(24):
+            if not bool(todo.any()):
+                break
+            dy, dx = (int(torch.randint(0, n, (1,), generator=gen)) for n in (H, W))
+            ok = todo & ~torch.roll(hit, (dy, dx), (0, 1))
+            out[i][ok] = torch.roll(g, (dy, dx), (0, 1))[ok]
+            todo &= ~ok
+        out[i][todo] = 0.0                                # no quiet place found: no grain rather than an edge
+    return out, replaced
+
+
 @resilient
 class GrainMatchMEC:
     """Extract grain noise from ``reference`` and add it to ``target``.
@@ -82,6 +108,7 @@ class GrainMatchMEC:
                 "intensity": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 4.0, "step": 0.05, "tooltip": "Multiplier on the extracted grain before adding to the target."}),
                 "denoise_kernel": ("INT", {"default": 5, "min": 3, "max": 15, "step": 2, "tooltip": "Box-filter kernel size used to estimate denoise(reference); odd values only."}),
                 "seed": ("INT", {"default": 0, "min": 0, "max": 2**31 - 1, "tooltip": "Seed controlling which reference frame is sampled per target frame."}),
+                "protect_edges": ("BOOLEAN", {"default": False, "tooltip": "Off: grain = reference minus its blur, which also copies the reference's edges and texture onto the target. On: those places get grain from a flat part of the same reference frame instead. Turn it on when outlines of the reference show up in the result. Needs some flat area in the reference; areas that are much grainier than the rest count as detail."}),
             },
         }
 
@@ -95,6 +122,7 @@ class GrainMatchMEC:
     def match(
         self, reference: torch.Tensor, target: torch.Tensor,
         intensity: float = 1.0, denoise_kernel: int = 5, seed: int = 0,
+        protect_edges: bool = False,
     ):
         require_image_bhwc(reference, "reference")
         require_image_bhwc(target, "target")
@@ -115,8 +143,14 @@ class GrainMatchMEC:
         B = target.shape[0]
         idx = torch.randint(0, ref.shape[0], (B,), generator=gen)
         sampled = grain[idx]
+        info = {"grain_std": grain_std, "intensity": intensity, "denoise_kernel": k}
+        if protect_edges:
+            used, inv = torch.unique(idx, return_inverse=True)
+            clean, share = _grain_without_edges(grain[used], k, gen)
+            sampled = clean[inv]
+            info.update(grain_std=float(clean.std().item()), protect_edges=True, replaced_share=round(share, 4))
         out = target + intensity * sampled     # L9.39: grain on linear float, no clamp
-        return (out, json.dumps({"grain_std": grain_std, "intensity": intensity, "denoise_kernel": k}))
+        return (out, json.dumps(info))
 
 
 # ──────────────────────────────────────────────────────────────────────
