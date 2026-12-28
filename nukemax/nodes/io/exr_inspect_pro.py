@@ -175,6 +175,23 @@ class NukeMax_EXRMetadataReaderPro:
         return {"ui": {"text": [summary(r)]}, "result": out}
 
 
+def named_passes(passes, wanted, who: str) -> tuple[list[str], list[torch.Tensor]]:
+    """The bundle's pass names, and each wanted pass as an RGB image (an empty name = 1x1 black, nothing is read)."""
+    names = passes.layers() if hasattr(passes, "layers") else []
+    outs = []
+    for want in wanted:
+        w = str(want or "").strip()
+        if not w:
+            outs.append(torch.zeros((1, 1, 1, 3)))
+            continue
+        match = w if w in names else next((k for k in names if k.lower() == w.lower()), None)
+        if match is None:
+            raise ValueError(f"{who}: no pass '{w}' - this EXR has: {', '.join(names) or 'none (not an EXR)'}.")
+        arr = torch.from_numpy(passes.read(match)).float()             # raw float, every frame
+        outs.append(arr[..., :3].contiguous() if arr.shape[-1] >= 3 else arr[..., :1].repeat(1, 1, 1, 3))
+    return names, outs
+
+
 class NukeMax_EXRPassReader:
     CATEGORY = "NukeMax/IO"
     FUNCTION = "execute"
@@ -213,18 +230,7 @@ class NukeMax_EXRPassReader:
         res = RP.NukeMax_ReadEXRPro().execute(file=file, mode=mode, layer="auto", frame_range=frame_range,
                                               server_path=server_path)["result"]
         beauty, _alpha, passes, meta, _n = res
-        names = passes.layers() if hasattr(passes, "layers") else []
-        outs = []
-        for want in (pass_1, pass_2, pass_3, pass_4):
-            w = str(want or "").strip()
-            if not w:
-                outs.append(torch.zeros((1, 1, 1, 3)))
-                continue
-            match = w if w in names else next((k for k in names if k.lower() == w.lower()), None)
-            if match is None:
-                raise ValueError(f"NukeMax EXR Pass Reader: no pass '{w}' - this EXR has: {', '.join(names)}.")
-            arr = torch.from_numpy(passes.read(match)).float()             # raw float, every frame
-            outs.append(arr[..., :3].contiguous() if arr.shape[-1] >= 3 else arr[..., :1].repeat(1, 1, 1, 3))
+        names, outs = named_passes(passes, (pass_1, pass_2, pass_3, pass_4), "NukeMax EXR Pass Reader")
         return (beauty, passes, "\n".join(names), meta, *outs)
 
 
@@ -232,3 +238,10 @@ NODE_CLASS_MAPPINGS = {"NukeMax_EXRMetadataReaderPro": NukeMax_EXRMetadataReader
                        "NukeMax_EXRPassReader": NukeMax_EXRPassReader}
 NODE_DISPLAY_NAME_MAPPINGS = {"NukeMax_EXRMetadataReaderPro": "NukeMax EXR Metadata Reader Pro",
                               "NukeMax_EXRPassReader": "NukeMax EXR Pass Reader"}
+
+# L7.66 (owner D0.48): NukeMax Read does this node's job. It leaves the menu when web/nukemax_legacy_ids.json carries its
+# row (saved workflows then switch over); until then it stays, so nothing can go missing.
+from ...legacy_ids import BY_OLD as _MERGED  # noqa: E402
+
+if "NukeMax_EXRPassReader" in _MERGED:
+    del NODE_CLASS_MAPPINGS["NukeMax_EXRPassReader"], NODE_DISPLAY_NAME_MAPPINGS["NukeMax_EXRPassReader"]

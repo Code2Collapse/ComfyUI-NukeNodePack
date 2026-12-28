@@ -427,3 +427,10 @@ class NukeMax_WriteEXRPro:
 
 NODE_CLASS_MAPPINGS = {"NukeMax_WriteEXRPro": NukeMax_WriteEXRPro}
 NODE_DISPLAY_NAME_MAPPINGS = {"NukeMax_WriteEXRPro": "NukeMax Write EXR Pro"}
+
+# L7.66 (owner D0.48): NukeMax Write does this node's job through this class. The node leaves the menu when
+# web/nukemax_legacy_ids.json carries its row (saved workflows then switch over); until then it stays.
+from ...legacy_ids import BY_OLD as _MERGED  # noqa: E402
+
+if "NukeMax_WriteEXRPro" in _MERGED:
+    del NODE_CLASS_MAPPINGS["NukeMax_WriteEXRPro"], NODE_DISPLAY_NAME_MAPPINGS["NukeMax_WriteEXRPro"]

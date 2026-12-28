@@ -57,12 +57,15 @@ RULES: List[Dict[str, str]] = [
 LAYOUTS: Dict[str, tuple] = {
     WRITE_TYPE: ("format", "output_dir", "filename", "bit_depth", "compression", "quality", "frame_pattern",
                  "frame_start", "padding", "fps", "versioning", "overwrite", "sidecar", "frame_numbers",
-                 "frame_range", "version", "colour_space", "convert_from", "ocio_config"),
+                 "frame_range", "version", "colour_space", "convert_from", "ocio_config",
+                 "colour_management", "layout", "passes_to_write", "data_passes_float", "alpha_mode", "embed_metadata"),
     WRITE_EXR_TYPE: ("output_dir", "filename", "frame_pattern", "frame_start", "padding", "bit_depth", "compression",
                      "layout", "versioning", "overwrite", "sidecar", "frame_numbers", "version", "passes_to_write",
                      "data_passes_float", "alpha_mode", "colour_space", "convert_from", "ocio_config", "fps",
                      "embed_metadata"),
 }
+# Lengths of earlier saves whose slots are the start of the layout above (later widgets were appended).
+OLDER_LENGTHS: Dict[str, tuple] = {WRITE_TYPE: (19,)}
 
 
 def widget_value(n: Dict[str, Any], name: str) -> Any:
@@ -75,8 +78,10 @@ def widget_value(n: Dict[str, Any], name: str) -> Any:
         v = ins.get(name)
         return None if isinstance(v, list) else v
     layout = LAYOUTS.get(str(n.get("type") or ""))
-    if isinstance(wv, list) and layout and len(wv) == len(layout) and name in layout:
-        return wv[layout.index(name)]
+    if isinstance(wv, list) and layout and name in layout and \
+            (len(wv) == len(layout) or len(wv) in OLDER_LENGTHS.get(str(n.get("type")), ())):
+        i = layout.index(name)
+        return wv[i] if i < len(wv) else None
     return None
 
 
@@ -120,7 +125,8 @@ def check(nodes: List[Dict[str, Any]], links: List[Any],
                     })
         if not _linked(n, "convert_from") and not _linked(n, "colour_space"):
             src, dst = _text(widget(n, "convert_from")), _text(widget(n, "colour_space"))
-            if src and dst == "":
+            auto = widget(n, "colour_management") == "auto (OCIO)" or _linked(n, "colour_management")
+            if src and dst == "" and not auto:            # auto (OCIO) takes the target from the config's file rule
                 out.append({
                     "id": "nmx_write_convert_needs_target", "node_id": nid, "node_type": t,
                     "detail": f"convert_from='{src}' but colour_space is empty: the write raises "

@@ -271,9 +271,9 @@ class NukeMax_Read:
     CATEGORY = "NukeMax/IO"
     FUNCTION = "execute"
     RETURN_TYPES = ("IMAGE", "MASK", "C2C_EXR_PASSES", "AUDIO", "STRING", "STRING", "INT", "FLOAT",
-                    "VIDEO", "INT", "INT")
+                    "VIDEO", "INT", "INT", "STRING", "IMAGE", "IMAGE", "IMAGE", "IMAGE")
     RETURN_NAMES = ("image", "alpha", "passes", "audio", "metadata", "frame_numbers", "frame_count", "fps", "video",
-                    "first_frame", "last_frame")
+                    "first_frame", "last_frame", "pass_names", "pass_1", "pass_2", "pass_3", "pass_4")
     OUTPUT_TOOLTIPS = (
         "Decoded float32 RGB image or frame sequence; connect to Color, Merge, Viewer Pro, or Write nodes.",
         "Alpha channel as a mask (ones if source has no alpha); connect to Premult, Merge, or Write nodes.",
@@ -287,6 +287,8 @@ class NukeMax_Read:
         "(OCIO)' it stays in the source's colour space; otherwise it carries the same frames as image.",
         "Number of the first frame in the batch; connect to range or metadata nodes.",
         "Number of the last frame in the batch; connect to range or metadata nodes.",
+        "EXR: the names of its passes, one per line; connect to text display nodes.",
+        *(f"EXR: the pass typed in pass_{k} as an RGB image (1x1 black if empty)." for k in range(1, 5)),
     )
     DESCRIPTION = ("Reads stills, numbered sequences and video (EXR, DPX, TIFF, PNG, JPEG, HDR, TGA, BMP, WebP, MOV, "
                    "MP4, MKV ...): a sequence from one frame or a pattern, frame range and step, missing-frame policy, "
@@ -335,6 +337,8 @@ class NukeMax_Read:
                                 "First frame number (a video counts from 0). Used when range_from is first_frame - last_frame."}),
                 "last_frame": ("INT", {"default": 0, "min": -9999999, "max": 9999999, "advanced": True, "tooltip":
                                "Last frame number, included. Used when range_from is first_frame - last_frame."}),
+                **{f"pass_{k}": ("STRING", {"default": "", "advanced": True, "tooltip": f"EXR: a pass name for output pass_{k} "
+                                 "(pass_names lists them). Empty = that output is not read."}) for k in range(1, 5)},
             },
         }
 
@@ -354,6 +358,9 @@ class NukeMax_Read:
             rest += f"|{kw['colour_management']}|{CM.fingerprint(kw.get('ocio_config_obj') or kw.get('ocio_config') or '')}"
         if kw.get("range_from", RANGES[0]) != RANGES[0]:
             rest += f"|{kw['range_from']}|{kw.get('first_frame', 0)}|{kw.get('last_frame', 0)}"
+        named = [str(kw.get(f"pass_{k}") or "") for k in range(1, 5)]
+        if any(named):
+            rest += "|" + "|".join(named)
         return f"{fp}|{mode}|{frame_range}|{missing_frames}|{outside_range}|{frame_shift}|{rest}"
 
     @staticmethod
@@ -364,7 +371,7 @@ class NukeMax_Read:
     def execute(self, file="", source=SOURCES[0], mode=MODES[0], frame_range="", missing_frames="error",
                 outside_range="hold", frame_shift=0, server_path="", layer="auto", sequence_fps=0.0, colour_space="",
                 convert_to="", ocio_config="", colour_management=COLOUR[0], ocio_config_obj=None, range_from=RANGES[0],
-                first_frame=0, last_frame=0):
+                first_frame=0, last_frame=0, pass_1="", pass_2="", pass_3="", pass_4=""):
         auto = colour_management == COLOUR[1]
         path = resolve(source, file, server_path)
         try:
@@ -412,6 +419,8 @@ class NukeMax_Read:
         layers = list(getattr(info, "layers", ()) or ())
         passes = ExrPasses(handle, layers, layer_used=getattr(facts, "layer", "")) if facts.is_exr \
             else ExrPasses.empty()
+        from .exr_inspect_pro import named_passes
+        pass_names, picked = named_passes(passes, (pass_1, pass_2, pass_3, pass_4), NAME)
         audio = lazy_audio_for_handle(handle)
         rel = facts.to_dict() if source == "server path" else RP._rel_all(facts.to_dict())
         fps = float(handle.fps) if float(handle.fps or 0) > 0 else 0.0
@@ -450,7 +459,7 @@ class NukeMax_Read:
         ui = [u for u in ui if u]
         out = (image, alpha, passes, audio, json.dumps(meta, indent=2, default=str), numbers_text(numbers), n, fps,
                self._video(raw, fps, audio if facts.kind == "video" else None, alpha if handle.has_alpha else None, auto),
-               numbers[0], numbers[-1])
+               numbers[0], numbers[-1], "\n".join(pass_names), *picked)
         return {"ui": {"images": ui}, "result": out} if ui else out
 
 

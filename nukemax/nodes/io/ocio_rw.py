@@ -21,8 +21,10 @@ from . import read_pro as R
 from . import write_pro as W
 
 NAME_R, NAME_W = "NukeMax OCIO Read", "NukeMax OCIO Write"
-_READ_DROP = ("colour_space", "convert_to", "ocio_config")
-_WRITE_DROP = ("image", "colour_space", "convert_from", "ocio_config")
+_READ_DROP = ("colour_space", "convert_to", "ocio_config", "colour_management", "ocio_config_obj", "range_from",
+              "first_frame", "last_frame", "pass_1", "pass_2", "pass_3", "pass_4")
+_WRITE_DROP = ("image", "video", "colour_space", "convert_from", "ocio_config", "colour_management", "ocio_config_obj",
+               *W.EXR_ONLY)
 
 
 def _space(cfg, name: str, label: str, who: str) -> str:
@@ -150,6 +152,42 @@ class NukeMax_OCIORead:
         return {"ui": ui, "result": result} if ui else result
 
 
+def from_video(image, video, kw: dict, who: str):
+    """The images to write: ``image``, else the native VIDEO's frames (its sound, rate and alpha fill what ``kw`` leaves
+    open). Shared by OCIO Write and Write."""
+    if image is None and video is None:
+        raise ValueError(f"{who}: connect an image or a video.")
+    if image is None:
+        comps = video.get_components()
+        image = comps.images
+        if kw.get("audio") is None and comps.audio is not None:
+            kw["audio"] = comps.audio
+        if not float(kw.get("fps") or 0):
+            kw["fps"] = float(comps.frame_rate)
+        if kw.get("alpha") is None and getattr(comps, "alpha", None) is not None:
+            kw["alpha"] = comps.alpha
+    return image
+
+
+def auto_output(image, ocio_config, input_space: str, output_space: str, fmt: str, who: str,
+                labels=("input_space", "output_space")):
+    """(converted image, output space, manifest facts): from the typed space or scene_linear to the typed space or the
+    config's file rule for the format. Shared by OCIO Write and Write."""
+    path = ocio_config or CM.default_source()
+    cfg = CM.load(path)
+    src = _space(cfg, input_space.strip(), labels[0], who) if str(input_space or "").strip() \
+        else cfg.getRoleColorSpace("scene_linear")
+    ext = W.STILLS[fmt][0] if fmt in W.STILLS else W.MOVIES[fmt][1]
+    if str(output_space or "").strip():
+        dst, how = _space(cfg, output_space.strip(), labels[1], who), "typed"
+    else:
+        dst, how = _rule_space(cfg, f"out{ext}"), f"the config's file rule for {ext}"
+    converted = _convert(cfg, image[..., :3], src, dst)
+    extra = {"ocio": {"config": path, "config_source": CM.source_kind(path), "fingerprint": CM.fingerprint(path),
+                      "input_space": src, "output_space": dst, "output_from": how, "converted": src != dst}}
+    return converted, dst, extra
+
+
 class NukeMax_OCIOWrite:
     CATEGORY = "NukeMax/IO"
     FUNCTION = "execute"
@@ -183,30 +221,8 @@ class NukeMax_OCIOWrite:
         return {"required": req, "optional": opt}
 
     def execute(self, image=None, video=None, ocio_config=None, input_space="", output_space="", **kw):
-        if image is None and video is None:
-            raise ValueError(f"{NAME_W}: connect an image or a video.")
-        if image is None:
-            comps = video.get_components()
-            image = comps.images
-            if kw.get("audio") is None and comps.audio is not None:
-                kw["audio"] = comps.audio
-            if not float(kw.get("fps") or 0):
-                kw["fps"] = float(comps.frame_rate)
-            if kw.get("alpha") is None and getattr(comps, "alpha", None) is not None:
-                kw["alpha"] = comps.alpha
-        path = ocio_config or CM.default_source()
-        cfg = CM.load(path)
-        src = _space(cfg, input_space.strip(), "input_space", NAME_W) if str(input_space or "").strip() \
-            else cfg.getRoleColorSpace("scene_linear")
-        fmt = kw.get("format", "png")
-        ext = W.STILLS[fmt][0] if fmt in W.STILLS else W.MOVIES[fmt][1]
-        if str(output_space or "").strip():
-            dst, how = _space(cfg, output_space.strip(), "output_space", NAME_W), "typed"
-        else:
-            dst, how = _rule_space(cfg, f"out{ext}"), f"the config's file rule for {ext}"
-        converted = _convert(cfg, image[..., :3], src, dst)
-        extra = {"ocio": {"config": path, "config_source": CM.source_kind(path), "fingerprint": CM.fingerprint(path),
-                          "input_space": src, "output_space": dst, "output_from": how, "converted": src != dst}}
+        image = from_video(image, video, kw, NAME_W)
+        converted, dst, extra = auto_output(image, ocio_config, input_space, output_space, kw.get("format", "png"), NAME_W)
         return W.NukeMax_Write().execute(image=converted, colour_space=dst, convert_from="", ocio_config="",
                                          manifest_extra=extra, **kw)
 
@@ -214,9 +230,10 @@ class NukeMax_OCIOWrite:
 NODE_CLASS_MAPPINGS = {"NukeMax_OCIORead": NukeMax_OCIORead, "NukeMax_OCIOWrite": NukeMax_OCIOWrite}
 NODE_DISPLAY_NAME_MAPPINGS = {"NukeMax_OCIORead": "NukeMax OCIO Read", "NukeMax_OCIOWrite": "NukeMax OCIO Write"}
 
-# L7.66 (owner D0.48): NukeMax Read does this node's job. It leaves the menu when web/nukemax_legacy_ids.json carries its
+# L7.66 (owner D0.48): NukeMax Read / Write do these nodes' jobs. Each leaves the menu when web/nukemax_legacy_ids.json carries its
 # row (saved workflows then switch over); until then it stays, so nothing can go missing.
 from ...legacy_ids import BY_OLD as _MERGED  # noqa: E402
 
-if "NukeMax_OCIORead" in _MERGED:
-    del NODE_CLASS_MAPPINGS["NukeMax_OCIORead"], NODE_DISPLAY_NAME_MAPPINGS["NukeMax_OCIORead"]
+for _old in ("NukeMax_OCIORead", "NukeMax_OCIOWrite"):
+    if _old in _MERGED:
+        del NODE_CLASS_MAPPINGS[_old], NODE_DISPLAY_NAME_MAPPINGS[_old]

@@ -4090,11 +4090,6 @@ Reads stills, sequences and video into the OCIO working space: the source space 
 | `server_path` | `STRING` | default `""` | Explicit file, sequence frame, or pattern (e.g. shot.####.exr) on the server when source is 'server path'. |
 | `layer` | `STRING` | default `"auto"` | EXR: the layer for the image (pass_names / passes give the others). |
 | `sequence_fps` | `FLOAT` | default `0.0`, range 0.0…1000.0, step 0.001 | A sequence's rate; 0 = the file's own (EXR / DPX) or 24. |
-| `colour_management` | choice: `manual`, `auto (OCIO)` | default `"manual"` | manual: converts only when colour_space and convert_to are both typed. auto (OCIO): an empty colour_space comes from the file's header or the config's file rules, an empty convert_to is the config's scene_linear. |
-| `ocio_config_obj` | `NUKEMAX_OCIO_CONFIG` |  | From NukeMax OCIO Config Manager; used with auto (OCIO), in place of ocio_config. |
-| `range_from` | choice: `frame_range`, `everything`, `first_frame - last_frame` | default `"frame_range"` | Which frames to read: the frame_range text, everything, or first_frame to last_frame (limited to the frames that exist). |
-| `first_frame` | `INT` | default `0`, range -9999999…9999999 | First frame number (a video counts from 0). Used when range_from is first_frame - last_frame. |
-| `last_frame` | `INT` | default `0`, range -9999999…9999999 | Last frame number, included. Used when range_from is first_frame - last_frame. |
 | `ocio_config` | `NUKEMAX_OCIO_CONFIG` |  | From NukeMax OCIO Config Manager; empty = $OCIO, else the built-in ACES studio config. |
 | `source_space` | `STRING` | default `""` | Empty = the file's header, else the config's file rules. |
 | `working_space` | `STRING` | default `""` | Empty = the config's scene_linear role. |
@@ -4244,6 +4239,10 @@ Reads stills, numbered sequences and video (EXR, DPX, TIFF, PNG, JPEG, HDR, TGA,
 | `range_from` | choice: `frame_range`, `everything`, `first_frame - last_frame` | default `"frame_range"` | Which frames to read: the frame_range text, everything, or first_frame to last_frame (limited to the frames that exist). |
 | `first_frame` | `INT` | default `0`, range -9999999…9999999 | First frame number (a video counts from 0). Used when range_from is first_frame - last_frame. |
 | `last_frame` | `INT` | default `0`, range -9999999…9999999 | Last frame number, included. Used when range_from is first_frame - last_frame. |
+| `pass_1` | `STRING` | default `""` | EXR: a pass name for output pass_1 (pass_names lists them). Empty = that output is not read. |
+| `pass_2` | `STRING` | default `""` | EXR: a pass name for output pass_2 (pass_names lists them). Empty = that output is not read. |
+| `pass_3` | `STRING` | default `""` | EXR: a pass name for output pass_3 (pass_names lists them). Empty = that output is not read. |
+| `pass_4` | `STRING` | default `""` | EXR: a pass name for output pass_4 (pass_names lists them). Empty = that output is not read. |
 
 **Outputs**
 
@@ -4260,6 +4259,11 @@ Reads stills, numbered sequences and video (EXR, DPX, TIFF, PNG, JPEG, HDR, TGA,
 | 8 | `video` | `VIDEO` | The frames as a native VIDEO with their sound and alpha, for ComfyUI's video nodes. With colour_management 'auto (OCIO)' it stays in the source's colour space; otherwise it carries the same frames as image. |
 | 9 | `first_frame` | `INT` | Number of the first frame in the batch; connect to range or metadata nodes. |
 | 10 | `last_frame` | `INT` | Number of the last frame in the batch; connect to range or metadata nodes. |
+| 11 | `pass_names` | `STRING` | EXR: the names of its passes, one per line; connect to text display nodes. |
+| 12 | `pass_1` | `IMAGE` | EXR: the pass typed in pass_1 as an RGB image (1x1 black if empty). |
+| 13 | `pass_2` | `IMAGE` | EXR: the pass typed in pass_2 as an RGB image (1x1 black if empty). |
+| 14 | `pass_3` | `IMAGE` | EXR: the pass typed in pass_3 as an RGB image (1x1 black if empty). |
+| 15 | `pass_4` | `IMAGE` | EXR: the pass typed in pass_4 as an RGB image (1x1 black if empty). |
 
 
 ---
@@ -4418,7 +4422,6 @@ Writes stills, numbered sequences (EXR, DPX, TIFF, PNG, JPEG) or a movie (ProRes
 
 | Parameter | Type | Constraints | What it does |
 |---|---|---|---|
-| `image` | `IMAGE` |  | Image batch to write as stills, a numbered sequence, or a movie. |
 | `format` | choice: `exr`, `dpx`, `tiff`, `png`, `jpeg`, `mov - ProRes 422 HQ`, `mp4 - H.264`, `mkv - FFV1 (lossless)` | default `"png"` | Only what this machine can write is listed. |
 | `output_dir` | `STRING` | default `"nukemax_out"` | Destination folder (relative to ComfyUI's output directory, or an absolute path). |
 | `filename` | `STRING` | default `"shot"` | Base name for the output file or frame sequence. |
@@ -4437,6 +4440,7 @@ Writes stills, numbered sequences (EXR, DPX, TIFF, PNG, JPEG) or a movie (ProRes
 
 | Parameter | Type | Constraints | What it does |
 |---|---|---|---|
+| `image` | `IMAGE` |  | Image batch to write as stills, a numbered sequence, or a movie. |
 | `alpha` | `MASK` |  | Optional alpha mask written as the fourth channel for formats that support alpha. |
 | `audio` | `AUDIO` |  | A movie: muxed in (a still / sequence: ignored, said). |
 | `metadata` | `STRING` |  | Optional JSON metadata from NukeMax Read used to inherit fps and source info. |
@@ -4446,6 +4450,15 @@ Writes stills, numbered sequences (EXR, DPX, TIFF, PNG, JPEG) or a movie (ProRes
 | `colour_space` | `STRING` | default `""` | Target color space tagged in the file metadata and used as the destination of convert_from. |
 | `convert_from` | `STRING` | default `""` | Source color space to convert from via OCIO into colour_space before writing; empty skips conversion. |
 | `ocio_config` | `STRING` | default `""` | Path to an OCIO config file for conversion; empty uses $OCIO or the built-in config. |
+| `video` | `VIDEO` |  | Written when image is not connected: its frames, sound, rate and alpha. |
+| `colour_management` | choice: `manual`, `auto (OCIO)` | default `"manual"` | manual: converts only when convert_from is typed. auto (OCIO): an empty convert_from is the config's scene_linear, an empty colour_space is the config's file rule for the format. |
+| `ocio_config_obj` | `NUKEMAX_OCIO_CONFIG` |  | From NukeMax OCIO Config Manager; used with auto (OCIO), in place of ocio_config. |
+| `passes` | `C2C_EXR_PASSES` |  | EXR: extra layers to write, from NukeMax Read's passes. |
+| `layout` | choice: `single part (layers as channels)`, `multipart (one part per layer)` | default `"single part (layers as channels)"` | EXR: Write all passes as channels in one part or as separate multipart subimages. |
+| `passes_to_write` | `STRING` | default `""` | EXR: Comma-separated pass names; empty = every pass in the bundle. |
+| `data_passes_float` | `BOOLEAN` | default `True` | EXR: Depth, position, normal, motion and other data passes stay 32-bit float when the beauty is half. |
+| `alpha_mode` | choice: `write as given`, `premultiply RGB by alpha` | default `"write as given"` | EXR: EXR stores premultiplied (associated) alpha: premultiply a straight image here. |
+| `embed_metadata` | choice: `source header + writer keys`, `writer keys only` | default `"source header + writer keys"` | EXR: Whether to copy non-structural source header attributes alongside writer keys, or write writer keys only. |
 
 **Outputs**
 

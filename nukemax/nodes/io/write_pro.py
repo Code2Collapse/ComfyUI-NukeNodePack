@@ -30,6 +30,8 @@ from ..._interrupt_check import check as _c2c_check_interrupt
 NAME = "NukeMax Write"
 SCHEMA = "nukemax.write/1"
 DEFAULT_DIR = "nukemax_out"
+COLOUR = ("manual", "auto (OCIO)")
+EXR_ONLY = ("passes", "layout", "passes_to_write", "data_passes_float", "alpha_mode", "embed_metadata")
 VERSIONING = ("new version (name_v###)", "none (plain names)")
 DEPTHS = ("auto", "8-bit", "10-bit", "12-bit", "16-bit", "half float", "32-bit float")
 COMPRESSION = ("auto", "none", "zip", "lzw") + tuple(c for c in EXR_COMPRESSIONS if c not in ("zip", "none"))
@@ -116,6 +118,29 @@ def _compression(fmt: str, comp: str) -> str:
     return comp
 
 
+def _exr_widgets() -> dict:
+    """Write EXR Pro's own widgets, defined once there."""
+    it = NukeMax_WriteEXRPro.INPUT_TYPES()
+    both = {**it["required"], **it["optional"]}
+    return {k: both[k] for k in EXR_ONLY if k != "passes"}
+
+
+class _PickedPasses:
+    """The pass bundle of the frames frame_range kept."""
+
+    def __init__(self, passes, keep: list[int]):
+        self._passes, self._keep = passes, keep
+
+    def __getattr__(self, name):
+        return getattr(self._passes, name)
+
+    def __len__(self) -> int:
+        return len(self._keep)
+
+    def read(self, key, positions=None):
+        return self._passes.read(key, [self._keep[i] for i in (range(len(self._keep)) if positions is None else positions)])
+
+
 class NukeMax_Write:
     CATEGORY = "NukeMax/IO"
     FUNCTION = "execute"
@@ -138,7 +163,6 @@ class NukeMax_Write:
         fmts = available_formats()
         return {
             "required": {
-                "image": ("IMAGE", {"tooltip": "Image batch to write as stills, a numbered sequence, or a movie."}),
                 "format": (fmts, {"default": "png" if "png" in fmts else fmts[0], "tooltip": "Only what this "
                                   "machine can write is listed."}),
                 "output_dir": ("STRING", {"default": DEFAULT_DIR, "tooltip": "Destination folder (relative to ComfyUI's output directory, or an absolute path)."}),
@@ -157,6 +181,8 @@ class NukeMax_Write:
                 "sidecar": ("BOOLEAN", {"default": True, "tooltip": "Write a <name>.manifest.json sidecar alongside the output listing SHA-256 hashes and metadata."}),
             },
             "optional": {
+                # optional since L7.66: a VIDEO can feed the node instead
+                "image": ("IMAGE", {"tooltip": "Image batch to write as stills, a numbered sequence, or a movie."}),
                 "alpha": ("MASK", {"tooltip": "Optional alpha mask written as the fourth channel for formats that support alpha."}),
                 "audio": ("AUDIO", {"tooltip": "A movie: muxed in (a still / sequence: ignored, said)."}),
                 "metadata": ("STRING", {"forceInput": True, "tooltip": "Optional JSON metadata from NukeMax Read used to inherit fps and source info."}),
@@ -167,16 +193,36 @@ class NukeMax_Write:
                 "colour_space": ("STRING", {"default": "", "tooltip": "Target color space tagged in the file metadata and used as the destination of convert_from."}),
                 "convert_from": ("STRING", {"default": "", "tooltip": "Source color space to convert from via OCIO into colour_space before writing; empty skips conversion."}),
                 "ocio_config": ("STRING", {"default": "", "tooltip": "Path to an OCIO config file for conversion; empty uses $OCIO or the built-in config."}),
+                # L7.66: from OCIO Write and Write EXR Pro, appended
+                "video": ("VIDEO", {"tooltip": "Written when image is not connected: its frames, sound, rate and alpha."}),
+                "colour_management": (list(COLOUR), {"default": COLOUR[0], "advanced": True, "tooltip":
+                    "manual: converts only when convert_from is typed. auto (OCIO): an empty convert_from is the config's "
+                    "scene_linear, an empty colour_space is the config's file rule for the format."}),
+                "ocio_config_obj": ("NUKEMAX_OCIO_CONFIG", {"tooltip": "From NukeMax OCIO Config Manager; used with auto (OCIO), "
+                                    "in place of ocio_config."}),
+                "passes": ("C2C_EXR_PASSES", {"tooltip": "EXR: extra layers to write, from NukeMax Read's passes."}),
+                **{k: (v[0], {**v[1], "advanced": True, "tooltip": "EXR: " + v[1]["tooltip"]}) for k, v in _exr_widgets().items()},
             },
         }
 
-    def execute(self, image, format="png", output_dir=DEFAULT_DIR, filename="shot", bit_depth="auto",
+    def execute(self, image=None, format="png", output_dir=DEFAULT_DIR, filename="shot", bit_depth="auto",
                 compression="auto", quality=90, frame_pattern=SW.PATTERNS[0], frame_start=1001, padding=4, fps=0.0,
                 versioning=VERSIONING[0], overwrite=False, sidecar=True, alpha=None, audio=None, metadata=None,
                 frame_numbers="", frame_range="", version=0, colour_space="", convert_from="", ocio_config="",
-                manifest_extra=None):
+                manifest_extra=None, video=None, colour_management=COLOUR[0], ocio_config_obj=None, passes=None, **exr):
         # manifest_extra: facts a caller adds to the manifest sidecar (OCIO Write: config + spaces); Python only
         self._extra = dict(manifest_extra or {})
+        if image is None:
+            from .ocio_rw import from_video
+            kw = {"audio": audio, "fps": fps, "alpha": alpha}
+            image = from_video(None, video, kw, NAME)
+            audio, fps, alpha = kw["audio"], kw["fps"], kw["alpha"]
+        if colour_management == COLOUR[1] and (format in MOVIES or format in STILLS):
+            from .ocio_rw import auto_output
+            image, colour_space, facts = auto_output(image, ocio_config_obj or str(ocio_config or "").strip() or None,
+                                                     convert_from, colour_space, format, NAME, ("convert_from", "colour_space"))
+            self._extra.update(facts)
+            convert_from = ocio_config = ""
         if image.ndim == 3:
             image = image.unsqueeze(0)
         n, h, w = int(image.shape[0]), int(image.shape[1]), int(image.shape[2])
@@ -202,7 +248,8 @@ class NukeMax_Write:
                 if versioning == VERSIONING[0] else "none (plain names)", overwrite=overwrite, sidecar=sidecar,
                 metadata=metadata, frame_numbers=", ".join(str(frames[i]) for i in keep), version=version,
                 colour_space=colour_space, convert_from=convert_from, ocio_config=ocio_config, fps=fps,
-                manifest_extra=self._extra)
+                manifest_extra=self._extra,
+                passes=passes if passes is None or len(keep) == n else _PickedPasses(passes, keep), **exr)
             return res
         image = image[keep]
         frames = [frames[i] for i in keep]
@@ -233,6 +280,8 @@ class NukeMax_Write:
         base = SW.resolve_dir(output_dir, NAME, DEFAULT_DIR)
         name = SW.clean_name(filename, "")
         report = {"clipped": 0, "nan": 0, "notes": []}
+        if passes:
+            report["notes"].append("Only EXR holds passes: the passes input was not written.")
         if movie:
             return self._movie(format, image, alpha, audio, frames, rate, base, name, bit_depth, quality, versioning,
                                version, overwrite, sidecar, cs_out, cs_in, report)
