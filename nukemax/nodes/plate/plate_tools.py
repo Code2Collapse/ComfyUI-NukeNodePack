@@ -596,3 +596,10 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "CleanPlateExtractorMEC": "Clean Plate Extractor (C2C)",
     "DifferenceMatteMEC": "Difference Matte (C2C)",
 }
+
+# L7.66 (owner D0.48): Difference (NukeMax) does this node's job through this class (metric l2 / l1). The node leaves the
+# menu when web/nukemax_legacy_ids.json carries its row (saved workflows then switch over); until then it stays.
+from ...legacy_ids import BY_OLD as _MERGED  # noqa: E402
+
+if "DifferenceMatteMEC" in _MERGED:
+    del NODE_CLASS_MAPPINGS["DifferenceMatteMEC"], NODE_DISPLAY_NAME_MAPPINGS["DifferenceMatteMEC"]

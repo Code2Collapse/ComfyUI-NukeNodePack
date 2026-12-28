@@ -5325,6 +5325,13 @@ Difference keyer: matte = where image differs from a clean plate (|img-plate|), 
 | `gain` | `FLOAT` | default `4.0`, range 0.1…32.0, step 0.1 | Multiplier applied to difference values above threshold. Raising it drives faint differences to solid white faster; lowering it softens the ramp. |
 | `threshold` | `FLOAT` | default `0.05`, range 0.0…1.0, step 0.005 | Minimum per-pixel RGB difference needed to enter the matte. Raising it suppresses noise and slight lighting shifts; lowering it picks up subtler differences. |
 
+**Optional inputs**
+
+| Parameter | Type | Constraints | What it does |
+|---|---|---|---|
+| `metric` | choice: `max`, `l2`, `l1` | default `"max"` | max: the largest R / G / B difference, then gain. l2 / l1: the RMS / mean difference, then softness around threshold (gain is not used). |
+| `softness` | `FLOAT` | default `0.05`, range 0.0…1.0, step 0.001 | l2 / l1 only: half the width of the ramp around threshold. 0 = a hard edge. |
+
 **Outputs**
 
 | # | Name | Type | What it is |

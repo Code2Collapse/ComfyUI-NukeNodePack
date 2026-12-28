@@ -315,8 +315,16 @@ class Difference:
     def INPUT_TYPES(cls):
         return {"required": {"image": ("IMAGE", {"tooltip": "Foreground footage batch containing the subject to separate from the clean plate."}), "clean_plate": ("IMAGE", {"tooltip": "Clean background plate (auto-resized to image) subtracted to detect differences."}),
                 "gain": ("FLOAT", {"default": 4.0, "min": 0.1, "max": 32.0, "step": 0.1, "tooltip": "Multiplier applied to difference values above threshold. Raising it drives faint differences to solid white faster; lowering it softens the ramp."}),
-                "threshold": ("FLOAT", {"default": 0.05, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Minimum per-pixel RGB difference needed to enter the matte. Raising it suppresses noise and slight lighting shifts; lowering it picks up subtler differences."})}}
-    def execute(self, image, clean_plate, gain, threshold):
+                "threshold": ("FLOAT", {"default": 0.05, "min": 0.0, "max": 1.0, "step": 0.005, "tooltip": "Minimum per-pixel RGB difference needed to enter the matte. Raising it suppresses noise and slight lighting shifts; lowering it picks up subtler differences."})},
+                # L7.66: from Difference Matte, appended
+                "optional": {
+                "metric": (["max", "l2", "l1"], {"default": "max", "advanced": True, "tooltip": "max: the largest R / G / B difference, then gain. l2 / l1: the RMS / mean difference, then softness around threshold (gain is not used)."}),
+                "softness": ("FLOAT", {"default": 0.05, "min": 0.0, "max": 1.0, "step": 0.001, "advanced": True, "tooltip": "l2 / l1 only: half the width of the ramp around threshold. 0 = a hard edge."})}}
+    def execute(self, image, clean_plate, gain, threshold, metric="max", softness=0.05):
+        if metric != "max":
+            from ..plate.plate_tools import DifferenceMatteMEC
+            (matte,) = DifferenceMatteMEC().compute(image, clean_plate, metric, float(threshold), float(softness))
+            return (matte.unsqueeze(-1).repeat(1, 1, 1, 3), matte)
         require_image_bhwc(image); require_image_bhwc(clean_plate)
         check_frame_counts(image.shape[0], clean_plate.shape[0], "image", "clean_plate")
         a = image[..., :3]; b = clean_plate[..., :3]
