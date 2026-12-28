@@ -31,6 +31,8 @@ from . import _media_roots as ROOTS
 from . import read_exr_pro as RP
 
 SOURCES = ("input folder", "server path")
+COLOUR = ("manual", "auto (OCIO)")
+RANGES = ("frame_range", "everything", "first_frame - last_frame")
 MODES = ("auto", "single frame", "sequence", "video")
 UPLOAD_SUBFOLDER = "nukemax_media"
 STILLS = (".exr", ".dpx", ".tif", ".tiff", ".png", ".jpg", ".jpeg", ".hdr", ".tga", ".bmp", ".webp")
@@ -79,7 +81,7 @@ def input_media_files(limit: int = 5000) -> list[str]:
 
 def resolve(source: str, file: str, server_path: str) -> str:
     if source == "server path":
-        p = str(server_path or "").strip().strip('"')
+        p = os.path.expanduser(str(server_path or "").strip().strip('"'))
         if not p:
             raise ReadError(f"{NAME}: source 'server path' needs server_path (a file, a frame of a sequence, or a "
                             "pattern like shot.####.exr).")
@@ -203,6 +205,15 @@ def numbers_text(nums: list[int]) -> str:
     return ", ".join(out)
 
 
+def first_last(first: int, last: int, numbers: list[int]) -> str:
+    """first..last as a frame range, limited to the frames the source has."""
+    if last < first:
+        raise ReadError(f"{NAME}: last_frame ({last}) is before first_frame ({first}).")
+    if first > numbers[-1] or last < numbers[0]:
+        raise ReadError(f"{NAME}: frames {first}-{last} are outside the source ({numbers[0]}-{numbers[-1]}).")
+    return f"{max(first, numbers[0])}-{min(last, numbers[-1])}"
+
+
 def _display(a: np.ndarray, linear: bool) -> np.ndarray:
     a = np.clip(a, 0, None)
     if linear:
@@ -259,8 +270,10 @@ def _save_temp(img, tag: str) -> dict | None:
 class NukeMax_Read:
     CATEGORY = "NukeMax/IO"
     FUNCTION = "execute"
-    RETURN_TYPES = ("IMAGE", "MASK", "C2C_EXR_PASSES", "AUDIO", "STRING", "STRING", "INT", "FLOAT")
-    RETURN_NAMES = ("image", "alpha", "passes", "audio", "metadata", "frame_numbers", "frame_count", "fps")
+    RETURN_TYPES = ("IMAGE", "MASK", "C2C_EXR_PASSES", "AUDIO", "STRING", "STRING", "INT", "FLOAT",
+                    "VIDEO", "INT", "INT")
+    RETURN_NAMES = ("image", "alpha", "passes", "audio", "metadata", "frame_numbers", "frame_count", "fps", "video",
+                    "first_frame", "last_frame")
     OUTPUT_TOOLTIPS = (
         "Decoded float32 RGB image or frame sequence; connect to Color, Merge, Viewer Pro, or Write nodes.",
         "Alpha channel as a mask (ones if source has no alpha); connect to Premult, Merge, or Write nodes.",
@@ -270,6 +283,10 @@ class NukeMax_Read:
         "Compact frame-number range string (e.g. 1001-1100); connect to Write or Viewer Pro frame_numbers.",
         "Number of loaded frames in the batch; connect to frame-count or schedule nodes.",
         "Detected or configured frame rate in frames per second; connect to Write or Viewer Pro fps.",
+        "The frames as a native VIDEO with their sound and alpha, for ComfyUI's video nodes. With colour_management 'auto "
+        "(OCIO)' it stays in the source's colour space; otherwise it carries the same frames as image.",
+        "Number of the first frame in the batch; connect to range or metadata nodes.",
+        "Number of the last frame in the batch; connect to range or metadata nodes.",
     )
     DESCRIPTION = ("Reads stills, numbered sequences and video (EXR, DPX, TIFF, PNG, JPEG, HDR, TGA, BMP, WebP, MOV, "
                    "MP4, MKV ...): a sequence from one frame or a pattern, frame range and step, missing-frame policy, "
@@ -305,6 +322,19 @@ class NukeMax_Read:
                 "convert_to": ("STRING", {"default": "", "tooltip": "OCIO: convert to this space on read (needs "
                                           "colour_space). Empty = no conversion."}),
                 "ocio_config": ("STRING", {"default": "", "tooltip": "Path to an OCIO config file used when colour_space and convert_to are set; empty uses $OCIO or the built-in config."}),
+                # L7.66: from OCIO Read and Video Sequence Load, appended
+                "colour_management": (list(COLOUR), {"default": COLOUR[0], "advanced": True, "tooltip":
+                    "manual: converts only when colour_space and convert_to are both typed. auto (OCIO): an empty "
+                    "colour_space comes from the file's header or the config's file rules, an empty convert_to is the "
+                    "config's scene_linear."}),
+                "ocio_config_obj": ("NUKEMAX_OCIO_CONFIG", {"tooltip": "From NukeMax OCIO Config Manager; used with auto (OCIO), "
+                                    "in place of ocio_config."}),
+                "range_from": (list(RANGES), {"default": RANGES[0], "advanced": True, "tooltip": "Which frames to read: the "
+                               "frame_range text, everything, or first_frame to last_frame (limited to the frames that exist)."}),
+                "first_frame": ("INT", {"default": 0, "min": -9999999, "max": 9999999, "advanced": True, "tooltip":
+                                "First frame number (a video counts from 0). Used when range_from is first_frame - last_frame."}),
+                "last_frame": ("INT", {"default": 0, "min": -9999999, "max": 9999999, "advanced": True, "tooltip":
+                               "Last frame number, included. Used when range_from is first_frame - last_frame."}),
             },
         }
 
@@ -318,11 +348,24 @@ class NukeMax_Read:
             fp = f"error|{exc}"
         rest = "|".join(str(kw.get(k, "")) for k in ("layer", "sequence_fps", "colour_space", "convert_to",
                                                     "ocio_config"))
+        # appended inputs count only when they are used, so an unchanged node keeps its fingerprint
+        if kw.get("colour_management", COLOUR[0]) != COLOUR[0]:
+            from ..ocio import config_manager as CM
+            rest += f"|{kw['colour_management']}|{CM.fingerprint(kw.get('ocio_config_obj') or kw.get('ocio_config') or '')}"
+        if kw.get("range_from", RANGES[0]) != RANGES[0]:
+            rest += f"|{kw['range_from']}|{kw.get('first_frame', 0)}|{kw.get('last_frame', 0)}"
         return f"{fp}|{mode}|{frame_range}|{missing_frames}|{outside_range}|{frame_shift}|{rest}"
+
+    @staticmethod
+    def _video(frames, fps, audio, alpha, eager):
+        from .ocio_rw import _video
+        return _video(frames, fps, audio, alpha, eager)
 
     def execute(self, file="", source=SOURCES[0], mode=MODES[0], frame_range="", missing_frames="error",
                 outside_range="hold", frame_shift=0, server_path="", layer="auto", sequence_fps=0.0, colour_space="",
-                convert_to="", ocio_config=""):
+                convert_to="", ocio_config="", colour_management=COLOUR[0], ocio_config_obj=None, range_from=RANGES[0],
+                first_frame=0, last_frame=0):
+        auto = colour_management == COLOUR[1]
         path = resolve(source, file, server_path)
         try:
             handle, facts = _media.probe_media(path, mode=engine_mode(mode, path),
@@ -331,6 +374,10 @@ class NukeMax_Read:
         except (ValueError, OSError) as exc:
             raise ReadError(f"{NAME}: {exc}") from exc
         src_numbers = list(_media.source_numbers(handle))
+        if range_from == RANGES[1]:
+            frame_range = ""
+        elif range_from == RANGES[2]:
+            frame_range = first_last(int(first_frame), int(last_frame), src_numbers)
         timeline = None
         if str(frame_range or "").strip() or missing_frames != "error" or (facts.sequence is not None and
                                                                            facts.sequence.missing):
@@ -356,9 +403,9 @@ class NukeMax_Read:
         image = frames[..., :3].contiguous()
         alpha = frames[..., 3].contiguous() if frames.shape[-1] > 3 else torch.ones(frames.shape[:3])
         cs_in, cs_out = str(colour_space or "").strip(), str(convert_to or "").strip()
-        if cs_out and not cs_in:
+        if cs_out and not cs_in and not auto:
             raise ReadError(f"{NAME}: convert_to needs colour_space (the space the source is in).")
-        if cs_in and cs_out and cs_in != cs_out:
+        if not auto and cs_in and cs_out and cs_in != cs_out:
             from ...utils.ocio_convert import apply_colorspace_convert
             image = apply_colorspace_convert(image, cs_in, cs_out, config_path=ocio_config)
         info = getattr(facts, "image", None)
@@ -385,18 +432,25 @@ class NukeMax_Read:
                        "above_1": bool(float(image.max()) > 1.0)},
             "warnings": list(facts.warnings),
         }
-        linear = os.path.splitext(re.sub(r"[#@]+|%0?\d*d|\$F\d*", "0", path))[1].lower() in LINEAR and not cs_out
+        raw = image
+        if auto:
+            from .ocio_rw import auto_colour
+            image = auto_colour(raw, meta, ocio_config_obj or str(ocio_config or "").strip() or None, cs_in, cs_out, NAME,
+                                ("colour_space", "convert_to"))
+        linear = os.path.splitext(re.sub(r"[#@]+|%0?\d*d|\$F\d*", "0", path))[1].lower() in LINEAR and (auto or not cs_out)
         ui = []
         try:
             if n > 1:
-                ui.append(_save_temp(contact_sheet(image, numbers, linear), "sheet"))
+                ui.append(_save_temp(contact_sheet(raw, numbers, linear), "sheet"))
             else:
                 from PIL import Image
-                ui.append(_save_temp(Image.fromarray(_display(image[0].cpu().numpy(), linear)), "still"))
+                ui.append(_save_temp(Image.fromarray(_display(raw[0].cpu().numpy(), linear)), "still"))
         except Exception:  # noqa: BLE001 - a preview never fails the read
             pass
         ui = [u for u in ui if u]
-        out = (image, alpha, passes, audio, json.dumps(meta, indent=2, default=str), numbers_text(numbers), n, fps)
+        out = (image, alpha, passes, audio, json.dumps(meta, indent=2, default=str), numbers_text(numbers), n, fps,
+               self._video(raw, fps, audio if facts.kind == "video" else None, alpha if handle.has_alpha else None, auto),
+               numbers[0], numbers[-1])
         return {"ui": {"images": ui}, "result": out} if ui else out
 
 

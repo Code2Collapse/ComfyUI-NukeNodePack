@@ -48,21 +48,58 @@ def _rule_space(cfg, filepath: str) -> str:
     return r[0] if isinstance(r, tuple) else r
 
 
-def _video(images, fps: float, audio, alpha):
-    """A core native VIDEO from components (core 0.39 comfy_api); None when the core has no such API."""
+def _video(images, fps: float, audio, alpha, eager: bool = True):
+    """A core native VIDEO from components (core 0.39 comfy_api); None when the core has no such API. ``eager`` False:
+    the sound is decoded only when the video is used."""
     try:
         from comfy_api.input_impl import VideoFromComponents
         from comfy_api.util import VideoComponents
     except Exception:  # noqa: BLE001 - an older core: the IMAGE output still works
         return None
     aud = None
-    if audio is not None:
+    if audio is not None and not eager:
+        aud = audio
+    elif audio is not None:
         try:
             aud = {"waveform": audio["waveform"], "sample_rate": int(audio["sample_rate"])}
         except Exception:  # noqa: BLE001 - no decodable sound: a silent video
             aud = None
     return VideoFromComponents(VideoComponents(images=images, frame_rate=Fraction(fps or 24).limit_denominator(1001000),
                                                audio=aud, alpha=alpha))
+
+
+def auto_colour(image, m: dict, ocio_config, source_space: str, working_space: str, who: str,
+                labels=("source_space", "working_space")):
+    """The image in the working space; ``m`` (Read's metadata) gains the colour facts. Shared by OCIO Read and Read."""
+    path = ocio_config or CM.default_source()
+    cfg = CM.load(path)
+    typed = str(source_space or "").strip()
+    header = m.get("header") or {}
+    if typed:
+        src, how = _space(cfg, typed, labels[0], who), "typed"
+    else:
+        src = how = ""
+        # an AUTHORED header only: ours always; OpenImageIO's own oiio:ColorSpace only for EXR, where it comes
+        # from the file - for PNG / JPEG / TIFF it is OpenImageIO's guess and would override the config's rules
+        is_exr = str(m.get("kind", "")).startswith("exr")
+        for key in ("nukemax:colourSpace",) + (("oiio:ColorSpace",) if is_exr else ()):
+            v = header.get(key)
+            if v and cfg.getColorSpace(str(v)) is not None:
+                src, how = cfg.getColorSpace(str(v)).getName(), f"file header ({key})"
+                break
+        if not src:
+            probe = str(m.get("path") or m.get("media", {}).get("path") or "")
+            src = _rule_space(cfg, probe)
+            how = "the config's file rules"
+    work = _space(cfg, str(working_space).strip(), labels[1], who) if str(working_space or "").strip() \
+        else cfg.getRoleColorSpace("scene_linear")
+    if not work:
+        raise ValueError(f"{who}: this config has no scene_linear role - type a {labels[1]}.")
+    converted = _convert(cfg, image, src, work)
+    m["colour"] = {"config": path, "config_source": CM.source_kind(path), "source_space": src,
+                   "source_from": how, "working_space": work, "converted": src != work,
+                   "passes": "as stored (not converted)"}
+    return converted
 
 
 class NukeMax_OCIORead:
@@ -105,37 +142,10 @@ class NukeMax_OCIORead:
     def execute(self, ocio_config=None, source_space="", working_space="", **kw):
         out = R.NukeMax_Read().execute(**kw)
         ui = out.get("ui") if isinstance(out, dict) else None
-        image, alpha, passes, audio, meta, nums, n, fps = out["result"] if isinstance(out, dict) else out
+        image, alpha, passes, audio, meta, nums, n, fps = (out["result"] if isinstance(out, dict) else out)[:8]
         m = json.loads(meta)
-        path = ocio_config or CM.default_source()
-        cfg = CM.load(path)
-        typed = str(source_space or "").strip()
-        header = m.get("header") or {}
-        if typed:
-            src, how = _space(cfg, typed, "source_space", NAME_R), "typed"
-        else:
-            src = how = ""
-            # an AUTHORED header only: ours always; OpenImageIO's own oiio:ColorSpace only for EXR, where it comes
-            # from the file - for PNG / JPEG / TIFF it is OpenImageIO's guess and would override the config's rules
-            is_exr = str(m.get("kind", "")).startswith("exr")
-            for key in ("nukemax:colourSpace",) + (("oiio:ColorSpace",) if is_exr else ()):
-                v = header.get(key)
-                if v and cfg.getColorSpace(str(v)) is not None:
-                    src, how = cfg.getColorSpace(str(v)).getName(), f"file header ({key})"
-                    break
-            if not src:
-                probe = str(m.get("path") or m.get("media", {}).get("path") or "")
-                src = _rule_space(cfg, probe)
-                how = "the config's file rules"
-        work = _space(cfg, str(working_space).strip(), "working_space", NAME_R) if str(working_space or "").strip() \
-            else cfg.getRoleColorSpace("scene_linear")
-        if not work:
-            raise ValueError(f"{NAME_R}: this config has no scene_linear role - type a working_space.")
-        converted = _convert(cfg, image, src, work)
+        converted = auto_colour(image, m, ocio_config, source_space, working_space, NAME_R)
         video = _video(image, fps, audio if m.get("kind") == "video" else None, alpha if m.get("has_alpha") else None)
-        m["colour"] = {"config": path, "config_source": CM.source_kind(path), "source_space": src,
-                       "source_from": how, "working_space": work, "converted": src != work,
-                       "passes": "as stored (not converted)"}
         result = (converted, alpha, passes, audio, video, json.dumps(m, indent=2, default=str), nums, n, fps)
         return {"ui": ui, "result": result} if ui else result
 
@@ -203,3 +213,10 @@ class NukeMax_OCIOWrite:
 
 NODE_CLASS_MAPPINGS = {"NukeMax_OCIORead": NukeMax_OCIORead, "NukeMax_OCIOWrite": NukeMax_OCIOWrite}
 NODE_DISPLAY_NAME_MAPPINGS = {"NukeMax_OCIORead": "NukeMax OCIO Read", "NukeMax_OCIOWrite": "NukeMax OCIO Write"}
+
+# L7.66 (owner D0.48): NukeMax Read does this node's job. It leaves the menu when web/nukemax_legacy_ids.json carries its
+# row (saved workflows then switch over); until then it stays, so nothing can go missing.
+from ...legacy_ids import BY_OLD as _MERGED  # noqa: E402
+
+if "NukeMax_OCIORead" in _MERGED:
+    del NODE_CLASS_MAPPINGS["NukeMax_OCIORead"], NODE_DISPLAY_NAME_MAPPINGS["NukeMax_OCIORead"]

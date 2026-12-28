@@ -124,3 +124,10 @@ NODE_CLASS_MAPPINGS = {
 NODE_DISPLAY_NAME_MAPPINGS = {
     "NukeMax_VideoSequenceLoad": "Video Sequence Load (NukeMax)",
 }
+
+# L7.66 (owner D0.48): NukeMax Read does this node's job. It leaves the menu when web/nukemax_legacy_ids.json carries its
+# row (saved workflows then switch over); until then it stays, so nothing can go missing.
+from ...legacy_ids import BY_OLD as _MERGED  # noqa: E402
+
+if "NukeMax_VideoSequenceLoad" in _MERGED:
+    del NODE_CLASS_MAPPINGS["NukeMax_VideoSequenceLoad"], NODE_DISPLAY_NAME_MAPPINGS["NukeMax_VideoSequenceLoad"]

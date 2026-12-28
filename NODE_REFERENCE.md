@@ -4090,6 +4090,11 @@ Reads stills, sequences and video into the OCIO working space: the source space 
 | `server_path` | `STRING` | default `""` | Explicit file, sequence frame, or pattern (e.g. shot.####.exr) on the server when source is 'server path'. |
 | `layer` | `STRING` | default `"auto"` | EXR: the layer for the image (pass_names / passes give the others). |
 | `sequence_fps` | `FLOAT` | default `0.0`, range 0.0…1000.0, step 0.001 | A sequence's rate; 0 = the file's own (EXR / DPX) or 24. |
+| `colour_management` | choice: `manual`, `auto (OCIO)` | default `"manual"` | manual: converts only when colour_space and convert_to are both typed. auto (OCIO): an empty colour_space comes from the file's header or the config's file rules, an empty convert_to is the config's scene_linear. |
+| `ocio_config_obj` | `NUKEMAX_OCIO_CONFIG` |  | From NukeMax OCIO Config Manager; used with auto (OCIO), in place of ocio_config. |
+| `range_from` | choice: `frame_range`, `everything`, `first_frame - last_frame` | default `"frame_range"` | Which frames to read: the frame_range text, everything, or first_frame to last_frame (limited to the frames that exist). |
+| `first_frame` | `INT` | default `0`, range -9999999…9999999 | First frame number (a video counts from 0). Used when range_from is first_frame - last_frame. |
+| `last_frame` | `INT` | default `0`, range -9999999…9999999 | Last frame number, included. Used when range_from is first_frame - last_frame. |
 | `ocio_config` | `NUKEMAX_OCIO_CONFIG` |  | From NukeMax OCIO Config Manager; empty = $OCIO, else the built-in ACES studio config. |
 | `source_space` | `STRING` | default `""` | Empty = the file's header, else the config's file rules. |
 | `working_space` | `STRING` | default `""` | Empty = the config's scene_linear role. |
@@ -4234,6 +4239,11 @@ Reads stills, numbered sequences and video (EXR, DPX, TIFF, PNG, JPEG, HDR, TGA,
 | `colour_space` | `STRING` | default `""` | OCIO: the source's colour space. |
 | `convert_to` | `STRING` | default `""` | OCIO: convert to this space on read (needs colour_space). Empty = no conversion. |
 | `ocio_config` | `STRING` | default `""` | Path to an OCIO config file used when colour_space and convert_to are set; empty uses $OCIO or the built-in config. |
+| `colour_management` | choice: `manual`, `auto (OCIO)` | default `"manual"` | manual: converts only when colour_space and convert_to are both typed. auto (OCIO): an empty colour_space comes from the file's header or the config's file rules, an empty convert_to is the config's scene_linear. |
+| `ocio_config_obj` | `NUKEMAX_OCIO_CONFIG` |  | From NukeMax OCIO Config Manager; used with auto (OCIO), in place of ocio_config. |
+| `range_from` | choice: `frame_range`, `everything`, `first_frame - last_frame` | default `"frame_range"` | Which frames to read: the frame_range text, everything, or first_frame to last_frame (limited to the frames that exist). |
+| `first_frame` | `INT` | default `0`, range -9999999…9999999 | First frame number (a video counts from 0). Used when range_from is first_frame - last_frame. |
+| `last_frame` | `INT` | default `0`, range -9999999…9999999 | Last frame number, included. Used when range_from is first_frame - last_frame. |
 
 **Outputs**
 
@@ -4247,6 +4257,9 @@ Reads stills, numbered sequences and video (EXR, DPX, TIFF, PNG, JPEG, HDR, TGA,
 | 5 | `frame_numbers` | `STRING` | Compact frame-number range string (e.g. 1001-1100); connect to Write or Viewer Pro frame_numbers. |
 | 6 | `frame_count` | `INT` | Number of loaded frames in the batch; connect to frame-count or schedule nodes. |
 | 7 | `fps` | `FLOAT` | Detected or configured frame rate in frames per second; connect to Write or Viewer Pro fps. |
+| 8 | `video` | `VIDEO` | The frames as a native VIDEO with their sound and alpha, for ComfyUI's video nodes. With colour_management 'auto (OCIO)' it stays in the source's colour space; otherwise it carries the same frames as image. |
+| 9 | `first_frame` | `INT` | Number of the first frame in the batch; connect to range or metadata nodes. |
+| 10 | `last_frame` | `INT` | Number of the last frame in the batch; connect to range or metadata nodes. |
 
 
 ---

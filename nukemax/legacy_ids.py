@@ -53,11 +53,17 @@ def migrate_api_prompt(prompt: Any, registered: Any = None, rows: Any = None) ->
         if registered is not None and (node["class_type"] in registered or row["new_node_id"] not in registered):
             continue
         rename = row.get("rename", {})
-        inputs = {rename.get(k, k): v for k, v in dict(node.get("inputs") or {}).items()}
+        old = dict(node.get("inputs") or {})
+        inputs = {rename.get(k, k): v for k, v in old.items()}
         for name, table in row.get("values", {}).items():
             v = inputs.get(name)
             if not _is_link(v) and isinstance(v, (str, int, float, bool)) and str(v) in table:
                 inputs[name] = table[str(v)]
+        for name, d in row.get("derive", {}).items():           # a new input decided by one OLD value; "*" = any other
+            v = old.get(d["from"])
+            v = d["table"].get("*" if _is_link(v) else str("" if v is None else v), d["table"].get("*"))
+            if v is not None:
+                inputs[name] = v
         for name, v in row.get("set", {}).items():
             inputs[name] = v
         for name in row.get("fill_required", []):               # a REQUIRED successor input the old node had
