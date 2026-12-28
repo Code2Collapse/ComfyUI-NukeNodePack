@@ -109,14 +109,15 @@ class GridWarp:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-                    "image": ("IMAGE",),
+                    "image": ("IMAGE", {"tooltip": "The picture or video to warp."}),
                     "grid_resolution_x": ("INT", {"default": 8, "min": 2, "max": 32, "tooltip": "Control points across."}),
                     "grid_resolution_y": ("INT", {"default": 8, "min": 2, "max": 32, "tooltip": "Control points down."}),
                     "grid_data": ("STRING", {"default": '{"offsets":[]}',
                                   "tooltip": "JSON {\"offsets\": [{\"x\": col, \"y\": row, \"dx\": px, \"dy\": px}, ...]}"}),
                 },
                 "optional": {
-                    "edge_mode": (("Clamp", "Black"), {"default": "Clamp"}),
+                    "edge_mode": (("Clamp", "Black"), {"default": "Clamp",
+                                  "tooltip": "What fills areas from outside the picture: Clamp = the stretched edge, Black = black."}),
                     "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01,
                                  "tooltip": "Multiplier on every offset."}),
                 }}
@@ -179,13 +180,15 @@ class IDisplace:
     def INPUT_TYPES(cls):
         s = lambda tip: ("FLOAT", {"default": 10.0, "min": -1000.0, "max": 1000.0, "step": 0.1, "tooltip": tip})
         return {"required": {
-                    "image": ("IMAGE",),
+                    "image": ("IMAGE", {"tooltip": "The picture or video to warp."}),
                     "displacement_map": ("IMAGE", {"tooltip": "UV map: red = x, green = y. Resized to the image if needed."}),
                     "scale_x": s("Horizontal displacement in pixels for a full-range value."),
                     "scale_y": s("Vertical displacement in pixels for a full-range value."),
                 },
                 "optional": {
-                    "edge_mode": (("Clamp", "Wrap", "Black"), {"default": "Clamp"}),
+                    "edge_mode": (("Clamp", "Wrap", "Black"), {"default": "Clamp",
+                                  "tooltip": "What fills areas from outside the picture: Clamp = the stretched edge, "
+                                             "Wrap = the opposite side, Black = black."}),
                     "center_neutral": ("BOOLEAN", {"default": True, "tooltip": "0.5 = no shift (otherwise 0)."}),
                     "use_alpha_as_y": ("BOOLEAN", {"default": False, "tooltip": "Take y from the map's alpha."}),
                 }}

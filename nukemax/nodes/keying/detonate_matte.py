@@ -345,7 +345,10 @@ class EdgeDefringe:
         return {
             "required": {
                 "image": ("IMAGE", {"tooltip": "RGBA image (straight). Without alpha the frame is returned with opaque alpha."}),
-                "mode": (("Erode Matte", "Color Suppress", "Premult Fix", "All"), {"default": "Erode Matte"}),
+                "mode": (("Erode Matte", "Color Suppress", "Premult Fix", "All"), {"default": "Erode Matte",
+                         "tooltip": "Erode Matte: spreads the solid inside colour over the edge. Color Suppress: removes "
+                                    "the spill colour. Premult Fix: corrects edges darkened by premultiplied alpha. All: "
+                                    "all three."}),
                 "strength": ("FLOAT", {"default": 2.0, "min": 0.0, "max": 10.0, "step": 0.1,
                                        "tooltip": "Pixels to process (Erode) / amount x10 (Suppress, Premult)."}),
             },
@@ -429,7 +432,10 @@ class TrimapGenerate:
                                              "tooltip": "Alpha at or below this is definite background."}),
                     "unknown_width": ("FLOAT", {"default": 10.0, "min": 0.0, "max": 100.0, "step": 0.5,
                                       "tooltip": "Width of the unknown band around the edge, pixels."}),
-                    "unknown_mode": (("Edge Distance", "Threshold Only", "Full Unknown"), {"default": "Edge Distance"}),
+                    "unknown_mode": (("Edge Distance", "Threshold Only", "Full Unknown"), {"default": "Edge Distance",
+                                     "tooltip": "Edge Distance: an unknown band of unknown_width around the edge. "
+                                                "Threshold Only: only the two thresholds decide; unknown_width is "
+                                                "not used. Full Unknown gives the same result as Threshold Only."}),
                 }}
 
     def execute(self, mask, foreground_threshold=0.95, background_threshold=0.05,
@@ -527,7 +533,7 @@ class ColorKey:
                 "optional": {
                     "feather": ("FLOAT", {"default": 2.0, "min": 0.0, "max": 50.0, "step": 0.5,
                                 "tooltip": "Edge feather in pixels (0 = off)."}),
-                    "invert": ("BOOLEAN", {"default": False}),
+                    "invert": ("BOOLEAN", {"default": False, "tooltip": "On: selects everything except the colour."}),
                 }}
 
     def execute(self, image, color, tolerance, feather=2.0, invert=False):
