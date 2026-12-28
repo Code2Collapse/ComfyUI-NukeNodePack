@@ -16,15 +16,18 @@ import json
 import torch
 
 from . import frame_store as FS
+from ._view_ops import CHANNELS, bake_view, readout_text
 
 
 class NukeMax_ViewerPro:
     CATEGORY = "NukeMax/Viewer"
     FUNCTION = "execute"
     OUTPUT_NODE = True
-    RETURN_TYPES = ("IMAGE",)
-    RETURN_NAMES = ("image",)
-    OUTPUT_TOOLTIPS = ("Input image passed through untouched (or with view exposure/gamma/gain baked if apply_view_adjustment is enabled); connect to downstream nodes.",)
+    RETURN_TYPES = ("IMAGE", "STRING")
+    RETURN_NAMES = ("image", "readout")
+    OUTPUT_TOOLTIPS = ("Input image passed through untouched (or with view exposure/gamma/gain baked if apply_view_adjustment is enabled); connect to downstream nodes.",
+                       "Exact values of the input as text (never clipped, before exposure / gamma / gain): the pixel or box at "
+                       "probe_x / probe_y, or min / mean / max of the whole frame when they are -1.")
     DESCRIPTION = ("A professional viewer on the node: fit / 100% / zoom / pan, R G B A luma, exposure in stops, gamma, "
                    "gain, checkerboard alpha, exact pixel values, timeline with timecode. VIEW ONLY: the output is the "
                    "input, untouched, unless you press Apply view to output.")
@@ -52,6 +55,17 @@ class NukeMax_ViewerPro:
                                        "tooltip": "Stops. Used only when apply_view_adjustment is on."}),
                 "gamma": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 5.0, "step": 0.01, "tooltip": "Viewer gamma applied when apply_view_adjustment is on. Raising it brightens midtones; lowering it darkens them."}),
                 "gain": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 100.0, "step": 0.01, "tooltip": "Linear multiplier applied when apply_view_adjustment is on. Raising it scales brightness up; lowering it scales it down."}),
+                # L7.66: the former Viewer node's options, appended
+                "overlay_mask": ("MASK", {"tooltip": "Tinted red over the output. Used only when apply_view_adjustment and show_overlay are on."}),
+                "show_overlay": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Off: overlay_mask is ignored."}),
+                "output_channel": (["unchanged", *CHANNELS], {"default": "unchanged", "advanced": True, "tooltip":
+                    "What the output carries when apply_view_adjustment is on. unchanged: the picture, with exposure / gamma / "
+                    "gain on R, G and B only. Any other choice: that channel view (matte = red where alpha is 0), with gamma "
+                    "and gain on alpha too."}),
+                "probe_x": ("INT", {"default": -1, "min": -1, "max": 16384, "advanced": True, "tooltip": "Column for the readout output, in pixels (0 = left). -1: the whole frame."}),
+                "probe_y": ("INT", {"default": -1, "min": -1, "max": 16384, "advanced": True, "tooltip": "Row for the readout output, in pixels (0 = top). -1: the whole frame."}),
+                "probe_radius": ("INT", {"default": 0, "min": 0, "max": 512, "advanced": True, "tooltip": "0 reads one pixel; N reads the square of 2N+1 pixels around it."}),
+                "probe_frame": ("INT", {"default": 0, "min": 0, "max": 100000, "advanced": True, "tooltip": "Frame the readout reads, from 0 (limited to the last frame)."}),
             },
             "hidden": {"unique_id": "UNIQUE_ID"},
         }
@@ -89,7 +103,8 @@ class NukeMax_ViewerPro:
 
     def execute(self, image, alpha=None, metadata=None, frame_numbers="", fps=0.0, apply_view_adjustment=False,
                 exposure=0.0, gamma=1.0, gain=1.0, unique_id=None, image_b=None, passes=None, video=None,
-                audio=None):
+                audio=None, overlay_mask=None, show_overlay=True, output_channel="unchanged", probe_x=-1, probe_y=-1, probe_radius=0,
+                probe_frame=0):
         if image.ndim == 3:
             image = image.unsqueeze(0)
         try:
@@ -114,7 +129,12 @@ class NukeMax_ViewerPro:
         FS.write_index(key, info)
         FS.enforce_budget(key)
         out = image
-        if apply_view_adjustment:
+        if not show_overlay:
+            overlay_mask = None
+        if apply_view_adjustment and (output_channel != "unchanged" or overlay_mask is not None):
+            channel = ("rgba" if image.shape[-1] >= 4 else "rgb") if output_channel == "unchanged" else output_channel
+            out = bake_view(image, channel, gamma, float(gain) * 2.0 ** float(exposure), overlay_mask)
+        elif apply_view_adjustment:
             x = image[..., :3] * (float(gain) * 2.0 ** float(exposure))
             g = max(float(gamma), 0.1)
             if g != 1.0:
@@ -122,7 +142,7 @@ class NukeMax_ViewerPro:
             out = torch.cat([x, image[..., 3:]], -1) if image.shape[-1] > 3 else x
         ui = {"key": key, "frames": n, "width": side["width"], "height": side["height"], "proxy": side["proxy"],
               "fps": info["fps"], "applied": info["applied"]}
-        return {"ui": {"nukemax_viewer": [ui]}, "result": (out,)}
+        return {"ui": {"nukemax_viewer": [ui]}, "result": (out, readout_text(image, probe_x, probe_y, probe_radius, probe_frame))}
 
 
 def _video_audio(video):

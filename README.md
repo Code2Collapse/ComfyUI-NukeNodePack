@@ -1,6 +1,6 @@
 # ComfyUI-NukeMaxNodes
 
-> **Recent changes (2026-12-28).** Grain Match has a new switch, `protect_edges` (off by default): it stops outlines and texture of the reference plate from being added to the target as if they were grain (L9.676). [NODE_REFERENCE.md](NODE_REFERENCE.md) covers all 238 nodes again, and the last inputs without a tooltip (Grid Warp, IDisplace, Edge Defringe, Trimap Generate, Color Key) have one (L10.13). Existing defaults and results are unchanged.
+> **Recent changes (2026-12-28).** Viewer Pro does the older Viewer's job too: a `readout` text output, an output channel, a mask tint and probe settings; its defaults still pass the picture through untouched (L7.66). Grain Match has a new switch, `protect_edges` (off by default): it stops outlines and texture of the reference plate from being added to the target as if they were grain (L9.676). [NODE_REFERENCE.md](NODE_REFERENCE.md) covers all 238 nodes again, and the last inputs without a tooltip (Grid Warp, IDisplace, Edge Defringe, Trimap Generate, Color Key) have one (L10.13). Existing defaults and results are unchanged.
 >
 > **Recent changes (2026-12-22).** **Chromatic Aberration** can now also match the corner softness of a `reference_plate` (`mtf_match`, `mtf_max_blur`; opt-in, EXPERIMENTAL): it measures the plate's edge blur from the centre to the corners and adds a matching radial blur, and the measured and applied values go into `ca_report`. With `mtf_match` off, the output is byte-identical to the previous release. `ca_report.mtf_match` now also says whether the match `converged` (achieved corner blur within 15 % of the target) and gives a plain-English `warning` when it did not or when refinement stopped early (e.g. a plate whose corner softness is not Gaussian); pixels are unchanged. Also: Three opt-in EXPERIMENTAL extensions to existing nodes (no new nodes; defaults and existing outputs unchanged, tested byte-identical against the previous release): **3-Point Relight** can output `shadow_mask` and `ao_pass` masks (a screen-space height-field cast shadow and horizon AO from the material depth, keyed by the strongest light), and the image is unchanged; **ReLight 2D** gains a Fresnel rim mode for 'Behind Subject' (uses an optional normal map, or normals derived from the matte, plus an optional specular lobe) and a `rim_pass` output; **Chromatic Aberration** can auto-measure the R/B radial shift from a `reference_plate` and reports the shifts as JSON (`ca_report`). Tested on synthetic data only, not yet on production footage.
 >
@@ -659,8 +659,9 @@ node's inputs and turns `apply_view_adjustment` on. The panel says VIEW ONLY or 
   33³ LUT behind a log2 shaper (−12 … +12 stops), and the panel applies it. At 18 % grey it matches OCIO's own
   processor to 1e-4.
 
-The older **Viewer (NukeMax)** is unchanged: its output carries its gain / gamma / channel. Use Viewer Pro when the
-output must stay the input.
+The older **Viewer (NukeMax)** is being merged into Viewer Pro (2026-12-28). With `apply_view_adjustment` on, Viewer Pro
+now gives the same image and `readout` (`output_channel`, `overlay_mask`, `show_overlay`, `probe_*`; tested bit for bit).
+The old node stays until the saved-workflow migration ships, then old workflows open as Viewer Pro.
 
 ## NukeMax Handoff (Nuke / Resolve) (2026-11-03)
 

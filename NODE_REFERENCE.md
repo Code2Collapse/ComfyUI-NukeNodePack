@@ -8028,12 +8028,20 @@ A professional viewer on the node: fit / 100% / zoom / pan, R G B A luma, exposu
 | `exposure` | `FLOAT` | default `0.0`, range -20.0…20.0, step 0.1 | Stops. Used only when apply_view_adjustment is on. |
 | `gamma` | `FLOAT` | default `1.0`, range 0.1…5.0, step 0.01 | Viewer gamma applied when apply_view_adjustment is on. Raising it brightens midtones; lowering it darkens them. |
 | `gain` | `FLOAT` | default `1.0`, range 0.0…100.0, step 0.01 | Linear multiplier applied when apply_view_adjustment is on. Raising it scales brightness up; lowering it scales it down. |
+| `overlay_mask` | `MASK` |  | Tinted red over the output. Used only when apply_view_adjustment and show_overlay are on. |
+| `show_overlay` | `BOOLEAN` | default `True` | Off: overlay_mask is ignored. |
+| `output_channel` | choice: `unchanged`, `rgba`, `rgb`, `red`, `green`, `blue`, `alpha`, `luminance`, … (+1) | default `"unchanged"` | What the output carries when apply_view_adjustment is on. unchanged: the picture, with exposure / gamma / gain on R, G and B only. Any other choice: that channel view (matte = red where alpha is 0), with gamma and gain on alpha too. |
+| `probe_x` | `INT` | default `-1`, range -1…16384 | Column for the readout output, in pixels (0 = left). -1: the whole frame. |
+| `probe_y` | `INT` | default `-1`, range -1…16384 | Row for the readout output, in pixels (0 = top). -1: the whole frame. |
+| `probe_radius` | `INT` | default `0`, range 0…512 | 0 reads one pixel; N reads the square of 2N+1 pixels around it. |
+| `probe_frame` | `INT` | default `0`, range 0…100000 | Frame the readout reads, from 0 (limited to the last frame). |
 
 **Outputs**
 
 | # | Name | Type | What it is |
 |---|---|---|---|
 | 0 | `image` | `IMAGE` | Input image passed through untouched (or with view exposure/gamma/gain baked if apply_view_adjustment is enabled); connect to downstream nodes. |
+| 1 | `readout` | `STRING` | Exact values of the input as text (never clipped, before exposure / gamma / gain): the pixel or box at probe_x / probe_y, or min / mean / max of the whole frame when they are -1. |
 
 
 ---
