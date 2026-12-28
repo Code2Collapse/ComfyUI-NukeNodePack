@@ -424,7 +424,7 @@ Saved workflows with the old LUT Apply (C2C) (`LUTApplyMEC`) load as NukeMax LUT
 
 ## Example workflow
 
-`example_workflows/master_workflow.json`: EXR plate -> optical flow -> clean plate -> stabilise -> grain match -> EXR write. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).
+`example_workflows/master_workflow.json`: EXR sequence -> stabilise -> clean plate (median of all frames) -> EXR write. Set `path` to your own sequence, for example `plate.####.exr`. Rebuilt 2026-12-28: the old one fed inputs that no longer exist. It uses only ComfyUI core and NukeMax nodes (EXR Sequence Read / Write), so it loads without any other pack (re-saved 2026-10-31; it used to need ComfyUI-CustomNodePacks' old Load / Save EXR).
 
 ## Fix 2026-12-10: settings read fresh, video tags that are not UTF-8
 

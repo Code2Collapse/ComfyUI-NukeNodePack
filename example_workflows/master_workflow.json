@@ -2,371 +2,8 @@
   "id": "22d87838-fb8f-4a6c-8199-39aef10f3381",
   "revision": 0,
   "last_node_id": 9,
-  "last_link_id": 10,
+  "last_link_id": 3,
   "nodes": [
-    {
-      "id": 2,
-      "type": "LoadImage",
-      "pos": [
-        40,
-        220
-      ],
-      "size": [
-        320,
-        130
-      ],
-      "flags": {},
-      "order": 0,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "image",
-          "name": "image",
-          "type": "COMBO",
-          "widget": {
-            "name": "image"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "choose file to upload",
-          "name": "upload",
-          "type": "IMAGEUPLOAD",
-          "widget": {
-            "name": "upload"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "IMAGE",
-          "name": "IMAGE",
-          "type": "IMAGE",
-          "slot_index": 0,
-          "links": [
-            6
-          ]
-        },
-        {
-          "localized_name": "MASK",
-          "name": "MASK",
-          "type": "MASK",
-          "slot_index": 1,
-          "links": []
-        }
-      ],
-      "title": "Load CG Render",
-      "properties": {
-        "Node name for S&R": "LoadImage"
-      },
-      "widgets_values": [
-        "cg_render.png",
-        "image"
-      ],
-      "widgets_values_named": {
-        "image": "cg_render.png",
-        "upload": "image"
-      }
-    },
-    {
-      "id": 3,
-      "type": "NukeMax_ComputeOpticalFlow",
-      "pos": [
-        440,
-        40
-      ],
-      "size": [
-        320,
-        130
-      ],
-      "flags": {},
-      "order": 2,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "frames",
-          "name": "frames",
-          "type": "IMAGE",
-          "link": 8
-        },
-        {
-          "localized_name": "method",
-          "name": "method",
-          "type": "COMBO",
-          "widget": {
-            "name": "method"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "consistency_threshold",
-          "name": "consistency_threshold",
-          "type": "FLOAT",
-          "widget": {
-            "name": "consistency_threshold"
-          },
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "flow",
-          "name": "flow",
-          "type": "FLOW_FIELD",
-          "slot_index": 0,
-          "links": [
-            3
-          ]
-        }
-      ],
-      "title": "Optical Flow",
-      "properties": {
-        "Node name for S&R": "NukeMax_ComputeOpticalFlow"
-      },
-      "widgets_values": [
-        "raft",
-        20,
-        ""
-      ],
-      "widgets_values_named": {
-        "method": "raft",
-        "consistency_threshold": 20,
-        "nukemax_status": ""
-      },
-      "color": "#12132f",
-      "bgcolor": "#0c0d23"
-    },
-    {
-      "id": 4,
-      "type": "CleanPlateExtractorMEC",
-      "pos": [
-        840,
-        40
-      ],
-      "size": [
-        320,
-        130
-      ],
-      "flags": {},
-      "order": 3,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "images",
-          "name": "images",
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "exclude_mask",
-          "name": "exclude_mask",
-          "shape": 7,
-          "type": "MASK",
-          "link": null
-        },
-        {
-          "name": "plate",
-          "type": "IMAGE",
-          "link": 9
-        },
-        {
-          "name": "flow",
-          "type": "FLOW_FIELD",
-          "link": 3
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "clean_plate",
-          "name": "clean_plate",
-          "type": "IMAGE",
-          "slot_index": 0,
-          "links": [
-            4
-          ]
-        },
-        {
-          "name": "mask",
-          "type": "MASK",
-          "slot_index": 1,
-          "links": []
-        }
-      ],
-      "title": "Clean Plate",
-      "properties": {
-        "Node name for S&R": "CleanPlateExtractorMEC"
-      },
-      "color": "#12132f",
-      "bgcolor": "#0c0d23"
-    },
-    {
-      "id": 5,
-      "type": "PlateStabilizerMEC",
-      "pos": [
-        840,
-        220
-      ],
-      "size": [
-        320,
-        130
-      ],
-      "flags": {},
-      "order": 4,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "images",
-          "name": "images",
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "max_features",
-          "name": "max_features",
-          "shape": 7,
-          "type": "INT",
-          "widget": {
-            "name": "max_features"
-          },
-          "link": null
-        },
-        {
-          "name": "plate",
-          "type": "IMAGE",
-          "link": 4
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "images",
-          "name": "images",
-          "type": "IMAGE",
-          "slot_index": 0,
-          "links": [
-            5
-          ]
-        },
-        {
-          "localized_name": "info_json",
-          "name": "info_json",
-          "type": "STRING",
-          "slot_index": 1,
-          "links": []
-        }
-      ],
-      "title": "Plate Stabilizer",
-      "properties": {
-        "Node name for S&R": "PlateStabilizerMEC"
-      },
-      "widgets_values": [
-        500
-      ],
-      "widgets_values_named": {
-        "max_features": 500
-      },
-      "color": "#12132f",
-      "bgcolor": "#0c0d23"
-    },
-    {
-      "id": 6,
-      "type": "GrainMatchMEC",
-      "pos": [
-        1240,
-        220
-      ],
-      "size": [
-        320,
-        170
-      ],
-      "flags": {},
-      "order": 5,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "reference",
-          "name": "reference",
-          "type": "IMAGE",
-          "link": 6
-        },
-        {
-          "localized_name": "target",
-          "name": "target",
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "intensity",
-          "name": "intensity",
-          "shape": 7,
-          "type": "FLOAT",
-          "widget": {
-            "name": "intensity"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "denoise_kernel",
-          "name": "denoise_kernel",
-          "shape": 7,
-          "type": "INT",
-          "widget": {
-            "name": "denoise_kernel"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "seed",
-          "name": "seed",
-          "shape": 7,
-          "type": "INT",
-          "widget": {
-            "name": "seed"
-          },
-          "link": null
-        },
-        {
-          "name": "source",
-          "type": "IMAGE",
-          "link": 5
-        }
-      ],
-      "outputs": [
-        {
-          "localized_name": "image",
-          "name": "image",
-          "type": "IMAGE",
-          "slot_index": 0,
-          "links": [
-            10
-          ]
-        },
-        {
-          "localized_name": "info_json",
-          "name": "info_json",
-          "type": "STRING",
-          "links": null
-        }
-      ],
-      "title": "Grain Match",
-      "properties": {
-        "Node name for S&R": "GrainMatchMEC"
-      },
-      "widgets_values": [
-        1,
-        0.5,
-        0,
-        "randomize"
-      ],
-      "widgets_values_named": {
-        "intensity": 1,
-        "denoise_kernel": 0.5,
-        "seed": 0,
-        "control_after_generate": "randomize"
-      },
-      "color": "#12132f",
-      "bgcolor": "#0c0d23"
-    },
     {
       "id": 8,
       "type": "NukeMax_EXRSequenceLoad",
@@ -379,7 +16,7 @@
         643
       ],
       "flags": {},
-      "order": 1,
+      "order": 0,
       "mode": 0,
       "inputs": [
         {
@@ -477,40 +114,39 @@
           "name": "image",
           "type": "IMAGE",
           "links": [
-            8,
-            9
+            1
           ]
         },
         {
           "localized_name": "frame_count",
           "name": "frame_count",
           "type": "INT",
-          "links": null
+          "links": []
         },
         {
           "localized_name": "width",
           "name": "width",
           "type": "INT",
-          "links": null
+          "links": []
         },
         {
           "localized_name": "height",
           "name": "height",
           "type": "INT",
-          "links": null
+          "links": []
         },
         {
           "localized_name": "info_json",
           "name": "info_json",
           "type": "STRING",
-          "links": null
+          "links": []
         }
       ],
       "properties": {
         "Node name for S&R": "NukeMax_EXRSequenceLoad"
       },
       "widgets_values": [
-        "plate.exr",
+        "plate.####.exr",
         "error",
         -1,
         -1,
@@ -518,12 +154,12 @@
         false,
         "",
         "",
-        true,
+        false,
         "",
         ""
       ],
       "widgets_values_named": {
-        "path": "plate.exr",
+        "path": "plate.####.exr",
         "missing_frames": "error",
         "start_frame": -1,
         "end_frame": -1,
@@ -531,9 +167,119 @@
         "use_oiio_reader": false,
         "ocio_input_colorspace": "",
         "ocio_output_colorspace": "",
-        "single_file": true,
+        "single_file": false,
         "exr_preview": "",
         "nukemax_status": ""
+      },
+      "color": "#12132f",
+      "bgcolor": "#0c0d23"
+    },
+    {
+      "id": 5,
+      "type": "PlateStabilizerMEC",
+      "pos": [
+        480,
+        40
+      ],
+      "size": [
+        320,
+        130
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 1
+        },
+        {
+          "localized_name": "max_features",
+          "name": "max_features",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "max_features"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            2
+          ]
+        },
+        {
+          "localized_name": "info_json",
+          "name": "info_json",
+          "type": "STRING",
+          "slot_index": 1,
+          "links": []
+        }
+      ],
+      "title": "Plate Stabilizer",
+      "properties": {
+        "Node name for S&R": "PlateStabilizerMEC"
+      },
+      "widgets_values": [
+        500
+      ],
+      "widgets_values_named": {
+        "max_features": 500
+      },
+      "color": "#12132f",
+      "bgcolor": "#0c0d23"
+    },
+    {
+      "id": 4,
+      "type": "CleanPlateExtractorMEC",
+      "pos": [
+        840,
+        40
+      ],
+      "size": [
+        320,
+        130
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 2
+        },
+        {
+          "localized_name": "exclude_mask",
+          "name": "exclude_mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "clean_plate",
+          "name": "clean_plate",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "Clean Plate",
+      "properties": {
+        "Node name for S&R": "CleanPlateExtractorMEC"
       },
       "color": "#12132f",
       "bgcolor": "#0c0d23"
@@ -542,22 +288,22 @@
       "id": 9,
       "type": "NukeMax_EXRSequenceSave",
       "pos": [
-        1620,
-        220
+        1200,
+        40
       ],
       "size": [
         400,
         438
       ],
       "flags": {},
-      "order": 6,
+      "order": 3,
       "mode": 0,
       "inputs": [
         {
           "localized_name": "image",
           "name": "image",
           "type": "IMAGE",
-          "link": 10
+          "link": 3
         },
         {
           "localized_name": "passes",
@@ -705,19 +451,19 @@
           "localized_name": "image",
           "name": "image",
           "type": "IMAGE",
-          "links": null
+          "links": []
         },
         {
           "localized_name": "last_path",
           "name": "last_path",
           "type": "STRING",
-          "links": null
+          "links": []
         },
         {
           "localized_name": "info_json",
           "name": "info_json",
           "type": "STRING",
-          "links": null
+          "links": []
         }
       ],
       "properties": {
@@ -761,56 +507,24 @@
   ],
   "links": [
     [
-      3,
-      3,
-      0,
-      4,
-      3,
-      "FLOW_FIELD"
-    ],
-    [
-      4,
-      4,
-      0,
-      5,
-      2,
-      "IMAGE"
-    ],
-    [
-      5,
-      5,
-      0,
-      6,
-      5,
-      "IMAGE"
-    ],
-    [
-      6,
-      2,
-      0,
-      6,
-      0,
-      "IMAGE"
-    ],
-    [
-      8,
+      1,
       8,
       0,
-      3,
+      5,
       0,
       "IMAGE"
     ],
     [
-      9,
-      8,
+      2,
+      5,
       0,
       4,
-      2,
+      0,
       "IMAGE"
     ],
     [
-      10,
-      6,
+      3,
+      4,
       0,
       9,
       0,
