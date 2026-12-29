@@ -2,7 +2,7 @@
 
 Supported formats:
   - Mocha "Nuke Corner-Pin (.nk)" — embedded CornerPin2D blocks with
-    `to1`..`to4` keyed via Nuke's `{ {curve K x...} ...}` syntax.
+    `to1`..`to4` keyed via Nuke's `{{curve x1001 v v ...} {curve ...}}` syntax.
   - Mocha "Nuke Transform (.nk)" — Transform/Tracker4 with translate /
     rotate / scale / center keyframes.
   - Mocha "After Effects (.txt)" / generic ASCII corner pin: tab- or
@@ -20,6 +20,7 @@ rest as None / empty so downstream nodes can still operate.
 from __future__ import annotations
 
 import io
+import math
 import re
 import zipfile
 import xml.etree.ElementTree as ET
@@ -50,33 +51,114 @@ def _read_text(path: str) -> str:
 # -----------------------------------------------------------------------
 # Nuke .nk curve parser
 # -----------------------------------------------------------------------
-# Nuke serialises an animated 1D channel as `{curve K x0 v0 x1 v1 ...}`
-# where K is the interpolation flag. A 2D point is `{ {curve ...} {curve ...} }`.
-_CURVE_RE = re.compile(r"\{curve[^{}]*?((?:\s+-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)+)\s*\}")
+# Nuke writes an animated channel as `{curve x1001 10 10.5 11 x1020 14}`: `xN` sets the frame of the next value, and a
+# value without its own `x` comes one spacing after the last (the spacing of the two keys before it; 1 at the start).
+# Checked against production scripts: `x1001 1.5 x1021 1.8 x1031 3 2.5 x1043 2` has 2.5 at 1041. Letters are
+# interpolation and tangent flags (i, L, K, C, S, s0, t1 ...). A 2D knob is `{{curve ...} {curve ...}}`, `{10 {curve ...}}`
+# or, when both axes are the same (scale), `{{curve ...}}`.
+_CURVE_RE = re.compile(r"\{curve\b([^{}]*)\}")
+_NUM = r"-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+_CURVE_TOKEN_RE = re.compile(rf"x({_NUM})|([A-Za-z]+(?:{_NUM})?)|({_NUM})")
+
+
+class _NkKeys(dict):
+    """{frame: value} with real Nuke frame numbers (a shot often starts at 1001)."""
 
 
 def _parse_nk_curve(curve_text: str) -> dict[int, float]:
     """Return {frame: value} from a Nuke `{curve ...}` body."""
-    nums = _floats(curve_text)
-    # Pattern is x0 v0 x1 v1 ... — but Nuke sometimes emits a leading
-    # 'K' style char which we already stripped. Take pairs.
-    out: dict[int, float] = {}
-    for i in range(0, len(nums) - 1, 2):
-        f = int(round(nums[i]))
-        out[f] = nums[i + 1]
+    body = re.sub(r"^\s*\{?\s*curve\b", "", curve_text).strip().rstrip("}")
+    tokens = _CURVE_TOKEN_RE.findall(body)
+    if not any(x for x, _flag, _v in tokens):
+        nums = [float(v) for _x, _flag, v in tokens if v]
+        if len(nums) == 1:
+            return {0: nums[0]}
+        # plain `frame value frame value` pairs (hand-written text; Nuke itself always writes x)
+        return {int(round(nums[i])): nums[i + 1] for i in range(0, len(nums) - 1, 2)}
+    out = _NkKeys()
+    last: float | None = None
+    step = 1.0
+    explicit: float | None = None
+    for x, _flag, v in tokens:
+        if x:
+            explicit = float(x)
+        elif v:
+            frame = explicit if explicit is not None else (last + step if last is not None else 0.0)
+            if explicit is not None and last is not None and explicit > last:
+                step = explicit - last
+            explicit, last = None, frame
+            out[int(round(frame))] = float(v)
+    return out
+
+
+def _nk_components(text: str) -> list[dict[int, float]]:
+    """The components of a knob value `{...}`: one dict per number or curve. An expression is a clear error."""
+    inner = text.strip()
+    if inner.startswith("{") and inner.endswith("}"):
+        inner = inner[1:-1]
+    out: list[dict[int, float]] = []
+    for m in re.finditer(rf"\{{curve\b[^{{}}]*\}}|\{{([^{{}}]*)\}}|({_NUM})(?![\w.])", inner):
+        if m.group(0).startswith("{curve"):
+            out.append(_parse_nk_curve(m.group(0)))
+        elif m.group(2) is not None:
+            out.append({0: float(m.group(2))})
+        else:
+            raise ValueError(f"the .nk value {{{m.group(1).strip()[:80]}}} is an expression, which cannot be read outside "
+                             "Nuke. In Nuke, right-click the knob, choose Edit > Generate to bake it, then export again.")
     return out
 
 
 def _parse_nk_2d_point(text: str) -> tuple[dict[int, float], dict[int, float]] | None:
-    """Parse `{ {curve ...} {curve ...} }` -> (x_kf, y_kf)."""
-    curves = _CURVE_RE.findall(text)
-    if len(curves) < 2:
-        # Static point of the form `{x y}`
-        nums = _floats(text)
-        if len(nums) >= 2:
-            return ({0: nums[0]}, {0: nums[1]})
+    """Parse `{x y}` / `{{curve ...} {curve ...}}` -> (x_kf, y_kf); one component is used for both axes."""
+    parts = _nk_components(text)
+    if not parts or not all(parts[:2]):
         return None
-    return (_parse_nk_curve(curves[0]), _parse_nk_curve(curves[1]))
+    return (parts[0], parts[1] if len(parts) > 1 else parts[0])
+
+
+def _rebase(kfs: Iterable[dict[int, float]]) -> list[dict[int, float]]:
+    """Move Nuke frame numbers so the first keyed frame of the node is batch frame 0. A curve with one value is a
+    constant and does not set the start."""
+    kfs = list(kfs)
+    starts = [min(d) for d in kfs if isinstance(d, _NkKeys) and len(d) > 1]
+    f0 = min(starts) if starts else 0
+    return [{f - f0: v for f, v in d.items()} if isinstance(d, _NkKeys) and len(d) > 1
+            else ({0: next(iter(d.values()))} if isinstance(d, _NkKeys) and d else dict(d)) for d in kfs]
+
+
+def _nk_node(text: str, *classes: str) -> str:
+    """The body of the first node of one of ``classes``; the whole text when none is named (a pasted fragment)."""
+    m = re.search(rf"^\s*(?:{'|'.join(classes)})\s*\{{", text, flags=re.M)
+    if not m:
+        return text
+    depth = 1
+    for i in range(m.end(), len(text)):
+        depth += (text[i] == "{") - (text[i] == "}")
+        if depth == 0:
+            return text[m.end():i]
+    return text[m.end():]
+
+
+def _nk_static(text: str, key: str) -> str:
+    m = re.search(rf"^\s*{key}\s+(\S+)\s*$", text, flags=re.M)
+    return m.group(1).strip().lower() if m else ""
+
+
+def _to_image_space(canvas_h: float) -> torch.Tensor:
+    """Nuke pixels (origin bottom-left, pixel edges) -> image pixels (origin top-left, pixel centres)."""
+    return torch.tensor([[1.0, 0.0, -0.5], [0.0, -1.0, canvas_h - 0.5], [0.0, 0.0, 1.0]], dtype=torch.float64)
+
+
+def _homography(src: torch.Tensor, dst: torch.Tensor) -> torch.Tensor:
+    rows, rhs = [], []
+    for (x, y), (u, v) in zip(src.tolist(), dst.tolist()):
+        rows += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
+        rhs += [u, v]
+    try:
+        h = torch.linalg.solve(torch.tensor(rows, dtype=torch.float64), torch.tensor(rhs, dtype=torch.float64))
+    except Exception as exc:  # noqa: BLE001 - three pins on one line / two equal pins
+        raise ValueError("corner pin .nk: the four pins do not form a quad (two are equal or three are on a line)") from exc
+    return torch.cat([h, torch.ones(1, dtype=torch.float64)]).reshape(3, 3)
 
 
 def _resolve_keyframes(kf: dict[int, float], T: int) -> torch.Tensor:
@@ -231,36 +313,37 @@ def _parse_corner_pin_ae_keyframes(text: str, canvas_w: int, canvas_h: int,
 
 
 def _parse_corner_pin_nk(text: str, canvas_w: int, canvas_h: int, name: str) -> MochaTrack:
-    pts: list[tuple[dict, dict]] = []
-    # Find each `to1 { ... }` ... `to4 { ... }` block.
-    # Use a one-level nested-brace pattern so `{ {curve...} {curve...} }` is
-    # captured in full rather than stopping at the first `}`.
-    _NESTED1 = r"\{(?:[^{}]|\{[^{}]*\})*\}"
-    for label in ("to1", "to2", "to3", "to4"):
-        m = re.search(rf"\b{label}\s*({_NESTED1})", text, flags=re.S)
-        if not m:
-            # Fallback: grab the two {curve} blocks after the label directly
-            ml = re.search(rf"\b{label}\b", text)
-            if not ml:
-                raise ValueError(f"corner pin .nk missing {label}")
-            window = text[ml.end():ml.end() + 800]
-            hits = list(_CURVE_RE.finditer(window))
-            if len(hits) >= 2:
-                xkf = _parse_nk_curve(hits[0].group(0))
-                ykf = _parse_nk_curve(hits[1].group(0))
-                pts.append((xkf, ykf))
-                continue
-            raise ValueError(f"corner pin .nk could not parse {label}")
-        parsed = _parse_nk_2d_point(m.group(1))
-        if parsed is None:
-            raise ValueError(f"corner pin .nk could not parse {label}")
-        pts.append(parsed)
-
-    T = _frame_range(*[d for pair in pts for d in pair])
+    """Nuke CornerPin2D -> corners TL, TR, BR, BL in image pixels. Nuke's pins run bottom-left, bottom-right, top-right,
+    top-left with y up. When `from` is a full picture (it starts at 0,0) the picture's corners land on the `to` pins;
+    any other `from` (pins placed on a feature of a reference frame) moves the whole canvas by from -> to."""
+    text = _nk_node(text, "CornerPin2D")
+    W, H = float(canvas_w), float(canvas_h)
+    default = [(0.0, 0.0), (W, 0.0), (W, H), (0.0, H)]
+    pins: dict[str, list[tuple[dict, dict]]] = {"to": [], "from": []}
+    for side in ("to", "from"):
+        for i in range(4):
+            parsed = _block_2d(text, f"{side}{i + 1}")
+            if parsed is None:
+                if side == "to":
+                    raise ValueError(f"corner pin .nk missing to{i + 1}")
+                parsed = ({0: default[i][0]}, {0: default[i][1]})
+            pins[side].append(parsed)
+    if _nk_static(text, "invert") == "true":
+        pins["to"], pins["from"] = pins["from"], pins["to"]
+    flat = _rebase([d for side in ("to", "from") for pair in pins[side] for d in pair])
+    T = _frame_range(*flat)
+    vals = torch.stack([_resolve_keyframes(d, T) for d in flat], dim=1).double().reshape(T, 2, 4, 2)
+    img = _to_image_space(H)
     params = torch.zeros(T, 4, 2, dtype=torch.float32)
-    for i, (xkf, ykf) in enumerate(pts):
-        params[:, i, 0] = _resolve_keyframes(xkf, T)
-        params[:, i, 1] = _resolve_keyframes(ykf, T)
+    for t in range(T):
+        to, frm = vals[t, 0], vals[t, 1]
+        x1, y1 = float(frm[2, 0]), float(frm[2, 1])
+        full = torch.tensor([[0.0, 0.0], [x1, 0.0], [x1, y1], [0.0, y1]], dtype=torch.float64)
+        w, h = (x1, y1) if x1 > 1 and y1 > 1 and torch.allclose(frm, full, atol=1e-3) else (W, H)
+        # centres of the picture's corner pixels, TL TR BR BL, in Nuke pixels
+        rect = torch.tensor([[0.5, h - 0.5, 1], [w - 0.5, h - 0.5, 1], [w - 0.5, 0.5, 1], [0.5, 0.5, 1]], dtype=torch.float64)
+        q = rect @ (img @ _homography(frm, to)).T
+        params[t] = (q[:, :2] / q[:, 2:3]).float()
     return MochaTrack(
         kind="corner_pin", params=params,
         canvas_h=canvas_h, canvas_w=canvas_w, name=name,
@@ -320,7 +403,13 @@ def _block_2d(text: str, key: str) -> tuple[dict, dict] | None:
     m = re.search(rf"\b{key}\s*({_NESTED1})", text, flags=re.S)
     if not m:
         return None
-    return _parse_nk_2d_point(m.group(1))
+    try:
+        parsed = _parse_nk_2d_point(m.group(1))
+    except ValueError as exc:
+        raise ValueError(f"{key}: {exc}") from None
+    if parsed is None:
+        raise ValueError(f".nk export: could not read the value of {key}")
+    return parsed
 
 
 def _block_1d(text: str, key: str) -> dict[int, float] | None:
@@ -332,6 +421,11 @@ def _block_1d(text: str, key: str) -> dict[int, float] | None:
         cm = _CURVE_RE.search(val_text)
         if cm:
             return _parse_nk_curve(cm.group(0))
+        try:
+            parts = _nk_components(val_text)
+        except ValueError as exc:
+            raise ValueError(f"{key}: {exc}") from None
+        return parts[0] if parts else None
     nums = _floats(val_text)
     if nums:
         return {0: nums[0]}
@@ -339,6 +433,7 @@ def _block_1d(text: str, key: str) -> dict[int, float] | None:
 
 
 def _parse_transform_nk(text: str, canvas_w: int, canvas_h: int, name: str) -> MochaTrack:
+    text = _nk_node(text, "Transform", "TransformMasked", "Tracker4", "Tracker3")
     trans = _block_2d(text, "translate") or ({0: 0.0}, {0: 0.0})
     center = _block_2d(text, "center") or ({0: canvas_w * 0.5}, {0: canvas_h * 0.5})
     scale = _block_2d(text, "scale")
@@ -347,30 +442,26 @@ def _parse_transform_nk(text: str, canvas_w: int, canvas_h: int, name: str) -> M
         scale = (sd, dict(sd))
     rot = _block_1d(text, "rotate") or {0: 0.0}
 
-    all_kf = (trans[0], trans[1], scale[0], scale[1], center[0], center[1], rot)
+    all_kf = _rebase((trans[0], trans[1], scale[0], scale[1], center[0], center[1], rot))
     T = _frame_range(*all_kf)
-    tx = _resolve_keyframes(trans[0], T)
-    ty = _resolve_keyframes(trans[1], T)
-    sx = _resolve_keyframes(scale[0], T)
-    sy = _resolve_keyframes(scale[1], T)
-    cx = _resolve_keyframes(center[0], T)
-    cy = _resolve_keyframes(center[1], T)
-    deg = _resolve_keyframes(rot, T)
+    tx, ty, sx, sy, cx, cy, deg = (_resolve_keyframes(d, T).tolist() for d in all_kf)
+    inverted = _nk_static(text, "invert") == "true" or _nk_static(text, "invert_matrix") == "true"
+    img = _to_image_space(float(canvas_h))
+    img_inv = torch.linalg.inv(img)
 
     params = torch.zeros(T, 6, dtype=torch.float32)
     for t in range(T):
-        # Affine: M = T(c) * R(θ) * S * T(-c) * T(t)
-        rad = float(deg[t]) * 3.141592653589793 / 180.0
-        cos_t, sin_t = torch.cos(torch.tensor(rad)), torch.sin(torch.tensor(rad))
-        a = float(sx[t]) * cos_t.item()
-        b = -float(sy[t]) * sin_t.item()
-        c = float(sx[t]) * sin_t.item()
-        d = float(sy[t]) * cos_t.item()
-        # Apply pivot + translation:
-        # x' = a*(x - cx) + b*(y - cy) + cx + tx
-        tx_full = -a * float(cx[t]) - b * float(cy[t]) + float(cx[t]) + float(tx[t])
-        ty_full = -c * float(cx[t]) - d * float(cy[t]) + float(cy[t]) + float(ty[t])
-        params[t] = torch.tensor([a, b, tx_full, c, d, ty_full])
+        # Nuke: x' = R(angle) * S * (x - c) + c + t, y up and the angle counter-clockwise
+        rad = math.radians(deg[t])
+        a, b = sx[t] * math.cos(rad), -sy[t] * math.sin(rad)
+        c, d = sx[t] * math.sin(rad), sy[t] * math.cos(rad)
+        m = torch.tensor([[a, b, -a * cx[t] - b * cy[t] + cx[t] + tx[t]],
+                          [c, d, -c * cx[t] - d * cy[t] + cy[t] + ty[t]], [0.0, 0.0, 1.0]], dtype=torch.float64)
+        if inverted:
+            if abs(a * d - b * c) < 1e-12:
+                raise ValueError(f"transform .nk: scale is 0 on frame {t}, so the inverted transform does not exist")
+            m = torch.linalg.inv(m)
+        params[t] = (img @ m @ img_inv)[:2].reshape(6).float()
     return MochaTrack(
         kind="transform", params=params,
         canvas_h=canvas_h, canvas_w=canvas_w, name=name,
@@ -448,9 +539,8 @@ def parse_shape_text(text: str, canvas_w: int, canvas_h: int) -> list[dict]:
                 verts.append(parsed)
         if not verts:
             continue
-        all_kf = []
-        for xk, yk in verts:
-            all_kf += [xk, yk]
+        all_kf = _rebase([d for pair in verts for d in pair])
+        verts = list(zip(all_kf[0::2], all_kf[1::2]))
         T = _frame_range(*all_kf)
         N = len(verts)
         pts = torch.zeros(T, N, 2, dtype=torch.float32)
@@ -472,6 +562,10 @@ def parse_shape_text(text: str, canvas_w: int, canvas_h: int) -> list[dict]:
 # -----------------------------------------------------------------------
 # Lens parser
 # -----------------------------------------------------------------------
+_LENS_KEYS = {"fx", "fy", "focal_length", "focal_length_x", "focal_length_y", "cx", "cy", "principal_x", "principal_y",
+              "k1", "k2", "p1", "p2", "distortion"}
+
+
 def parse_lens(path: str, canvas_w: int, canvas_h: int) -> MochaLens:
     text = _read_text(path)
     kv: dict[str, float] = {}
@@ -486,6 +580,11 @@ def parse_lens(path: str, canvas_w: int, canvas_h: int) -> MochaLens:
         nums = _floats(m.group(2))
         if nums:
             kv[m.group(1).lower()] = nums[0]
+    if not kv.keys() & _LENS_KEYS:
+        raise ValueError(
+            "Mocha Import Lens: this file holds no lens values (k1, k2, p1, p2, focal_length, principal_x ...). Export "
+            "the lens calibration text from Mocha Pro. A Nuke LensDistortion script is a different lens model and "
+            "cannot be read here.")
     fx = kv.get("fx") or kv.get("focal_length_x") or kv.get("focal_length") or canvas_w
     fy = kv.get("fy") or kv.get("focal_length_y") or fx
     cx = kv.get("cx") or kv.get("principal_x") or canvas_w * 0.5
