@@ -202,8 +202,8 @@ app.registerExtension({
                     ctx.lineWidth = 1;
                     ctx.fillRect(8, y, w, 16);
                     ctx.strokeRect(8, y, w, 16);
-                    ctx.fillStyle = "#ffdca0";
-                    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+                    ctx.fillStyle = "rgb(255, 220, 160)";
+                    ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
                     ctx.textBaseline = "middle";
                     ctx.fillText(this.__nmFresnelHint.slice(0, 62), 13, y + 8);
                     ctx.restore();
@@ -232,12 +232,12 @@ app.registerExtension({
                     const nw = this.size?.[0] || 280;
                     const bw = 64, bh = 15, bx = Math.max(8, nw - bw - 8), by = -22;
                     ctx.fillStyle = "rgba(155, 92, 255, 0.24)";
-                    ctx.strokeStyle = "#a855f7";
+                    ctx.strokeStyle = "rgb(168, 85, 247)";
                     ctx.lineWidth = 1;
                     ctx.fillRect(bx, by, bw, bh);
                     ctx.strokeRect(bx, by, bw, bh);
-                    ctx.fillStyle = "#efe2ff";
-                    ctx.font = "700 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+                    ctx.fillStyle = "rgb(239, 226, 255)";
+                    ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, monospace";
                     ctx.textBaseline = "middle";
                     ctx.fillText("EXP · MTF", bx + 7, by + bh / 2 + 0.5);
                     ctx.restore();
@@ -248,12 +248,12 @@ app.registerExtension({
                     const w = Math.max(180, (this.size?.[0] || 280) - 16);
                     const y = (this.size?.[1] || 100) - 20;
                     ctx.fillStyle = b.warn ? "rgba(255, 42, 85, 0.18)" : "rgba(155, 92, 255, 0.14)";
-                    ctx.strokeStyle = b.warn ? "#ff2a55" : "#9b5cff";
+                    ctx.strokeStyle = b.warn ? "rgb(255, 42, 85)" : "rgb(155, 92, 255)";
                     ctx.lineWidth = 1;
                     ctx.fillRect(8, y, w, 16);
                     ctx.strokeRect(8, y, w, 16);
-                    ctx.fillStyle = b.warn ? "#ff9ab0" : "#e5d4ff";
-                    ctx.font = "600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+                    ctx.fillStyle = b.warn ? "rgb(255, 154, 176)" : "rgb(229, 212, 255)";
+                    ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
                     ctx.textBaseline = "middle";
                     ctx.fillText(b.text.slice(0, 78), 13, y + 8);
                     if (b.mtfWarn) {
@@ -262,8 +262,8 @@ app.registerExtension({
                         ctx.strokeStyle = "rgba(245, 194, 107, 0.72)";
                         ctx.fillRect(8, wy, w, 15);
                         ctx.strokeRect(8, wy, w, 15);
-                        ctx.fillStyle = "#ffdca0";
-                        ctx.font = "600 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+                        ctx.fillStyle = "rgb(255, 220, 160)";
+                        ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
                         ctx.fillText(b.mtfWarn.slice(0, 82), 13, wy + 7.5);
                     }
                     ctx.restore();

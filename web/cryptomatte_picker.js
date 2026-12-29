@@ -23,15 +23,15 @@ function ensureStyles() {
     s.textContent = `
 .nm-crypto-stage{display:flex;flex-direction:column;width:100%;height:100%;padding:10px;box-sizing:border-box;gap:8px;min-height:0}
 .nm-crypto-view{flex:1 1 auto;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;
-  border-radius:8px;border:1px solid var(--cu-edge,#2e2c61);background:#05060e;overflow:hidden;cursor:crosshair}
+  border-radius:8px;border:1px solid var(--cu-edge);background:var(--cu-ground);overflow:hidden;cursor:crosshair}
 .nm-crypto-img{max-width:100%;max-height:100%;object-fit:contain;display:block;user-select:none;pointer-events:none}
 .nm-crypto-pin{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
-  border:2px solid #ff2a4b;background:rgba(255,42,75,0.28);box-shadow:0 0 6px rgba(0,0,0,0.8);pointer-events:none}
-.nm-crypto-empty{color:var(--cu-ink-dim,#9c99cc);font:12px/1.45 var(--cu-font-ui,sans-serif);text-align:center;padding:24px}
-.nm-crypto-input{width:100%;padding:5px 7px;border-radius:5px;border:1px solid var(--cu-edge,#2e2c61);
-  background:var(--cu-ground,#07081a);color:var(--cu-ink,#eceaf8);font:11.5px var(--cu-font-mono,monospace);box-sizing:border-box}
-.nm-crypto-list{font:11px/1.4 var(--cu-font-mono,monospace);color:var(--cu-ink-soft,#bab7db);max-height:140px;overflow:auto;
-  padding:6px;border-radius:5px;border:1px solid var(--cu-edge,#2e2c61);background:var(--cu-ground,#07081a)}
+  border:2px solid var(--cu-danger);background:rgba(255,42,75,0.28);box-shadow:0 0 6px rgba(0,0,0,0.8);pointer-events:none}
+.nm-crypto-empty{color:var(--cu-ink-dim);font:12px/1.45 var(--cu-font-ui,sans-serif);text-align:center;padding:24px}
+.nm-crypto-input{width:100%;padding:5px 7px;border-radius:5px;border:1px solid var(--cu-edge);
+  background:var(--cu-ground);color:var(--cu-ink);font:11.5px var(--cu-font-mono,monospace);box-sizing:border-box}
+.nm-crypto-list{font:11px/1.4 var(--cu-font-mono,monospace);color:var(--cu-ink-soft);max-height:140px;overflow:auto;
+  padding:6px;border-radius:5px;border:1px solid var(--cu-edge);background:var(--cu-ground)}
 `;
     document.head.appendChild(s);
 }
