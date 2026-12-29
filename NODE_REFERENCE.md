@@ -6891,7 +6891,7 @@ Heuristic albedo/normal/depth/roughness decomposition from a single image, using
 
 **Shown in the menu as:** Material Decomposer (Models)
 
-Model-backed material decomposition (Marigold/StableNormal); falls back to heuristic decomposer if weights are unavailable.
+Material maps from a picture plus the depth and normal maps of any depth / normal node. A map that is not connected is estimated from brightness (approximate, no model). This node loads no model itself.
 
 **Source:** `ComfyUI-NukeMaxNodes/nukemax/nodes/relight/__init__.py`  
 **Provenance:** none named (no PORTED FROM header, no CREDITS / NOTICE section names this file)
@@ -6901,8 +6901,15 @@ Model-backed material decomposition (Marigold/StableNormal); falls back to heuri
 | Parameter | Type | Constraints | What it does |
 |---|---|---|---|
 | `image` | `IMAGE` |  | Input image to decompose. |
-| `depth_model` | `STRING` | default `"marigold"` | Identifier of the depth model to use if available. |
-| `normal_model` | `STRING` | default `"stable_normal"` | Identifier of the normal model to use if available. |
+| `depth_model` | `STRING` | default `"marigold"` | Name of the depth model, for your notes only. Connect its picture to depth_map. |
+| `normal_model` | `STRING` | default `"stable_normal"` | Name of the normal model, for your notes only. Connect its picture to normal_map. |
+
+**Optional inputs**
+
+| Parameter | Type | Constraints | What it does |
+|---|---|---|---|
+| `depth_map` | `IMAGE` |  | Depth picture from any depth node, white = near. One frame or one per image. |
+| `normal_map` | `IMAGE` |  | Normal map from any normal node, OpenGL style (green = up). One frame or one per image. |
 
 **Outputs**
 

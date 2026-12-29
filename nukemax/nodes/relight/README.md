@@ -8,8 +8,9 @@ Bridge output: write the probe to EXR for Blender/Nuke import.
 
 - **Material Decomposer (Heuristic)** — math-only baseline. No models
   required; useful for testing relight math.
-- **Material Decomposer (Models)** — lazy wrapper for Marigold /
-  StableNormal etc. Falls back to the heuristic if weights are missing.
+- **Material Decomposer (Models)** — takes the `depth_map` (white = near) and
+  `normal_map` (OpenGL, green = up) of any depth / normal node. What is not
+  connected is estimated from brightness and named in `info`. Loads no model itself.
 - **Light Rig Builder** — JS widget for spherical placement of key/
   fill/rim lights.
 - **3-Point Relight** — pure-PyTorch Lambert + Blinn-Phong shading.

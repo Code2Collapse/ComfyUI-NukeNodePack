@@ -6,8 +6,8 @@ albedo). To keep this pack importable without those models, we ship:
 
   * a math-only `Material Decomposer (Heuristic)` that estimates a
     naive albedo via local mean and a fake normal from luminance gradients;
-  * a stub `Material Decomposer (Models)` node that documents how to
-    plug in Marigold / StableNormal / IID-AppearanceFlow when present.
+  * `Material Decomposer (Models)`, which takes the depth and normal maps
+    of any depth / normal node and estimates only what is not connected.
 
 The relighting nodes (`3-Point Relight`, `Light Probe to EXR`) are
 fully math-driven and work on any `MATERIAL_SET`, regardless of source.
@@ -76,12 +76,12 @@ class MaterialDecomposerHeuristic:
 
 @resilient
 class MaterialDecomposerModels:
-    """Wrapper for external decomposition models. If the user has
-    Marigold / StableNormal weights placed in `ComfyUI/models/` the node
-    loads them lazily; otherwise it falls back to the heuristic
-    decomposer with an `info` warning.
+    """Material set from the maps of real depth / normal models (L7.157). The maps come in as pictures, so any
+    depth or normal node works; what is not connected is estimated by the heuristic decomposer and named in `info`.
     """
-    DESCRIPTION = "Model-backed material decomposition (Marigold/StableNormal); falls back to heuristic decomposer if weights are unavailable."
+    DESCRIPTION = ("Material maps from a picture plus the depth and normal maps of any depth / normal node. "
+                   "A map that is not connected is estimated from brightness (approximate, no model). "
+                   "This node loads no model itself.")
     CATEGORY = "NukeMax/Relight"
     FUNCTION = "execute"
     RETURN_TYPES = ("MATERIAL_SET", "STRING")
@@ -98,20 +98,42 @@ class MaterialDecomposerModels:
         return {
             "required": {
                 "image": ("IMAGE", {"tooltip": "Input image to decompose."}),
-                "depth_model": ("STRING", {"default": "marigold", "tooltip": "Identifier of the depth model to use if available."}),
-                "normal_model": ("STRING", {"default": "stable_normal", "tooltip": "Identifier of the normal model to use if available."}),
+                "depth_model": ("STRING", {"default": "marigold", "tooltip": "Name of the depth model, for your notes only. Connect its picture to depth_map."}),
+                "normal_model": ("STRING", {"default": "stable_normal", "tooltip": "Name of the normal model, for your notes only. Connect its picture to normal_map."}),
+            },
+            "optional": {
+                "depth_map": ("IMAGE", {"tooltip": "Depth picture from any depth node, white = near. One frame or one per image."}),
+                "normal_map": ("IMAGE", {"tooltip": "Normal map from any normal node, OpenGL style (green = up). One frame or one per image."}),
             },
         }
 
-    def execute(self, image, depth_model, normal_model):
+    @staticmethod
+    def _fit(m, image, name):
+        require_image_bhwc(m)
+        B, H, W = image.shape[:3]
+        if m.shape[0] not in (1, B):
+            raise ValueError(f"Material Decomposer: {name} has {m.shape[0]} frames and image has {B}. Give one frame or {B}.")
+        x = to_bchw(m)[:, :3].to(image.device, torch.float32)
+        if x.shape[-2:] != (H, W):
+            x = F.interpolate(x, size=(H, W), mode="bilinear", align_corners=False)
+        return x.expand(B, -1, -1, -1)
+
+    def execute(self, image, depth_model, normal_model, depth_map=None, normal_map=None):
         require_image_bhwc(image)
-        # Lazy import path: try `comfyui_marigold` etc.; if missing, fall back.
-        try:
-            raise ImportError("Model wrappers not implemented in v0.1.0")
-        except ImportError as exc:
-            heur = MaterialDecomposerHeuristic()
-            ms = heur.execute(image, 8.0, 0.5)[0]
-            return (ms, f"INFO: model wrappers unavailable ({exc}); used heuristic decomposer.")
+        ms = MaterialDecomposerHeuristic().execute(image, 8.0, 0.5)[0]
+        depth, normal, guessed = ms.depth, ms.normal, ["albedo", "roughness"]
+        if depth_map is None:
+            guessed.append("depth")
+        else:                                            # MaterialSet depth is a distance: near = small
+            depth = (1.0 - self._fit(depth_map, image, "depth_map").mean(1, keepdim=True)).clamp(0.05, 1.0).to(depth)
+        if normal_map is None:
+            guessed.append("normal")
+        else:                                            # green = up in the picture, y runs down in the shader
+            n = self._fit(normal_map, image, "normal_map") * 2.0 - 1.0
+            n = n * torch.tensor([1.0, -1.0, 1.0], device=n.device).view(1, 3, 1, 1)
+            normal = (n / n.norm(dim=1, keepdim=True).clamp_min(1e-6)).to(normal)
+        ms = MaterialSet(albedo=ms.albedo, normal=normal, depth=depth, roughness=ms.roughness)
+        return (ms, "INFO: estimated from brightness (approximate, no model): " + ", ".join(guessed) + ".")
 
 
 @resilient
