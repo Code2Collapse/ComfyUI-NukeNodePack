@@ -745,10 +745,13 @@ def _detect_gaps(files: tuple[str, ...]) -> tuple[tuple[int, int], ...]:
 
 
 def probe_sequence(pattern_or_dir: str, *, files: tuple[str, ...] | None = None, still: bool = False,
-                   layer: str | None = None) -> C2CVideo:
+                   layer: str | None = None, window: str | None = None,
+                   alpha_mode: str | None = None) -> C2CVideo:
     """A lazy handle on an image sequence (or one still). ``layer`` None = the reader's old behaviour (the first three
     channels of the first part, plus alpha); a key or "auto" = that EXR layer by name (exr.pick_layer). The frame
-    numbers of the files are kept (``source.numbers``); the rate is 24 here - the loader sets it."""
+    numbers of the files are kept (``source.numbers``); the rate is 24 here - the loader sets it. ``window``: one of
+    exr.WINDOW_MODES (EXR files only; None = the data window of each file, as before). ``alpha_mode``: one of
+    exr.ALPHA_MODES; it acts on an EXR colour layer with alpha, never on data layers."""
     try:
         import OpenImageIO as oiio  # type: ignore[import-not-found]
     except ImportError as exc:
@@ -769,6 +772,9 @@ def probe_sequence(pattern_or_dir: str, *, files: tuple[str, ...] | None = None,
         fmt = str(spec.format).upper()
         nch = int(spec.nchannels)
         has_alpha = nch >= 4 or "A" in spec.channelnames
+        # L9.700: has_alpha also counts any fourth channel (depth); only a real alpha may divide the colour
+        names = [c.upper() for c in spec.channelnames[:3]]
+        is_colour = int(spec.alpha_channel) >= 0 and names in (["R", "G", "B"], ["Y", "A"])
         if fmt in ("HALF", "FLOAT"):
             bit_depth = 16 if fmt == "HALF" else 32
             pix_fmt = "exr_half" if fmt == "HALF" else "exr_float"
@@ -786,6 +792,7 @@ def probe_sequence(pattern_or_dir: str, *, files: tuple[str, ...] | None = None,
         lay = pick_layer(info, layer)
         part, channels, alpha, layer_key = lay.part, lay.channels, lay.alpha, lay.key
         has_alpha = bool(alpha)
+        is_colour = lay.kind == "colour"
         pspec = info.parts[lay.part]
         w, h = int(pspec["width"]), int(pspec["height"])
         fmts = {f.lower() for f in lay.formats}
@@ -794,11 +801,26 @@ def probe_sequence(pattern_or_dir: str, *, files: tuple[str, ...] | None = None,
             pix_fmt = "exr_float" if bit_depth == 32 else "exr_half"
         if lay.is_data:
             pix_fmt = "data_float" if bit_depth == 32 else "data_half"
+    canvas: tuple[int, ...] = ()
+    is_exr = os.path.splitext(files[0])[1].lower() == ".exr"
+    divide = False
+    if alpha_mode:
+        from .exr import ALPHA_DIVIDE, ALPHA_MODES
+
+        if alpha_mode not in ALPHA_MODES:
+            raise ValueError(f"exr_alpha: unknown choice {alpha_mode!r} (pick one of {', '.join(ALPHA_MODES)})")
+        divide = alpha_mode == ALPHA_DIVIDE and is_exr and has_alpha and is_colour
+    if window and is_exr:
+        from .exr import canvas_for
+
+        canvas = canvas_for(files, part, window)
+        if canvas:
+            w, h = canvas[2], canvas[3]
 
     return C2CVideo(
         source=SequenceSource(pattern=pattern_or_dir, files=files, gaps=gaps, numbers=numbers_of(files),
                               still=bool(still), part=part, channels=tuple(channels), alpha_channel=alpha,
-                              layer=layer_key),
+                              layer=layer_key, canvas=canvas, unpremultiply=divide),
         stream_index=0,
         width=w,
         height=h,

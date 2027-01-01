@@ -430,7 +430,7 @@ def _to_rgb_channels(arr: np.ndarray, alpha_channel: int, want_alpha: bool) -> n
     return np.concatenate([rgb, a], axis=2)
 
 
-def _read_image_oiio(path: str, fmt: OutputFmt, want_alpha: bool) -> np.ndarray:
+def _read_image_oiio(path: str, fmt: OutputFmt, want_alpha: bool, canvas: tuple[int, ...] = ()) -> np.ndarray:
     import OpenImageIO as oiio  # type: ignore[import-not-found]
 
     inp = oiio.ImageInput.open(path)
@@ -444,7 +444,12 @@ def _read_image_oiio(path: str, fmt: OutputFmt, want_alpha: bool) -> np.ndarray:
         if arr is None:
             raise RuntimeError(f"cannot read image {path!r}: {inp.geterror()}")
         arr = np.asarray(arr).reshape(spec.height, spec.width, spec.nchannels)
-        return _to_rgb_channels(arr, spec.alpha_channel, want_alpha).astype(_NP_OUT[fmt], copy=False)
+        arr = _to_rgb_channels(arr, spec.alpha_channel, want_alpha).astype(_NP_OUT[fmt], copy=False)
+        if canvas:                                 # L9.700: an EXR's pixels at their place in the frame
+            from .exr import place_on_canvas
+
+            arr = place_on_canvas(arr, int(spec.x), int(spec.y), canvas)
+        return arr
     finally:
         inp.close()
 
@@ -573,6 +578,8 @@ def _read_sequence_frame(handle: C2CVideo, path: str, fmt: OutputFmt) -> np.ndar
     global _FRAME_CACHE_BYTES
     src = handle.source
     channels = tuple(getattr(src, "channels", ()) or ())
+    canvas = tuple(getattr(src, "canvas", ()) or ())
+    divide = bool(getattr(src, "unpremultiply", False)) and bool(handle.has_alpha)
     budget = _frame_cache_budget()
     key = None
     if budget:
@@ -580,7 +587,7 @@ def _read_sequence_frame(handle: C2CVideo, path: str, fmt: OutputFmt) -> np.ndar
             st = os.stat(path)
             key = (os.path.normcase(os.path.abspath(path)), int(st.st_size),
                    int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9))), int(getattr(src, "part", 0)), channels,
-                   str(getattr(src, "alpha_channel", "")), fmt, bool(handle.has_alpha))
+                   str(getattr(src, "alpha_channel", "")), fmt, bool(handle.has_alpha), canvas, divide)
         except OSError:
             key = None
         if key is not None:
@@ -589,12 +596,24 @@ def _read_sequence_frame(handle: C2CVideo, path: str, fmt: OutputFmt) -> np.ndar
                 if hit is not None:
                     _FRAME_CACHE.move_to_end(key)
                     return hit
+    want, fmt = fmt, ("float32" if divide else fmt)      # divided in float, whatever format was asked for
     if channels:
         from .exr import read_layer
 
-        arr = read_layer(path, int(src.part), channels, str(src.alpha_channel or ""), fmt, bool(handle.has_alpha))
+        arr = read_layer(path, int(src.part), channels, str(src.alpha_channel or ""), fmt, bool(handle.has_alpha),
+                         canvas)
+    elif canvas:                                   # only an EXR has a canvas, and only OpenImageIO reads EXR
+        arr = _read_image_oiio(path, fmt, handle.has_alpha, canvas)
     else:
         arr = _image_reader()(path, fmt, handle.has_alpha)
+    if divide:
+        from .exr import unpremultiply
+
+        arr = unpremultiply(arr)
+        if want in ("uint8", "uint16"):
+            top = 255.0 if want == "uint8" else 65535.0
+            arr = np.rint(np.clip(np.nan_to_num(arr, nan=0.0), 0.0, 1.0) * top)
+        arr = arr.astype(_NP_OUT[want], copy=False)
     if key is not None and arr.nbytes <= budget:
         arr.setflags(write=False)                  # shared by later reads: nobody may write into it
         with _FRAME_CACHE_LOCK:

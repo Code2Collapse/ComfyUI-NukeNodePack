@@ -153,6 +153,66 @@ def frame_numbers(files: Any) -> list[int] | None:
     return nums
 
 
+#: L9.700: what Save Video may copy from the source's header into an EXR. A fixed list on purpose: serial numbers, owner,
+#: GPS and paths stay out, and so does everything that describes the file itself (colour, windows, compression).
+CAMERA_KEYS = (
+    "Make", "Model", "cameraMake", "cameraModel", "Exif:LensMake", "Exif:LensModel", "lensMake", "lensModel",
+    "Exif:ISOSpeedRatings", "Exif:PhotographicSensitivity", "isoSpeed", "ExposureTime", "shutterAngle",
+    "Exif:FocalLength", "Exif:FocalLengthIn35mmFilm", "focalLength", "nominalFocalLength", "effectiveFocalLength",
+    "FNumber", "Exif:ApertureValue", "aperture", "tStop", "DateTime", "Exif:DateTimeOriginal", "capDate")
+
+
+def _camera_keys(path: str) -> dict[str, Any]:
+    import OpenImageIO as oiio  # type: ignore[import-not-found]
+    inp = oiio.ImageInput.open(path)
+    if inp is None:
+        raise RuntimeError(f"cannot open {os.path.basename(path)}: {oiio.geterror()}")
+    try:
+        found = {a.name: a.value for a in inp.spec().extra_attribs if a.name in CAMERA_KEYS}
+    finally:
+        inp.close()
+    return {k: found[k] for k in CAMERA_KEYS if isinstance(found.get(k), (str, int, float))}
+
+
+def camera_header(files: Any) -> dict[str, Any] | None:
+    """{keys: {name: value}, differs: [names]} from the first, middle and last file: a value is taken only when all
+    three agree, so a zoom or a changed exposure is not written as one number. None when there is nothing."""
+    files = list(files)
+    if not files:
+        return None
+    heads = [_camera_keys(f) for f in dict.fromkeys((files[0], files[len(files) // 2], files[-1]))]
+    names = [k for k in CAMERA_KEYS if any(k in h for h in heads)]
+    same = {k: heads[0][k] for k in names if all(k in h and h[k] == heads[0][k] for h in heads)}
+    return {"keys": same, "differs": [k for k in names if k not in same]} if names else None
+
+
+def _exr_record(loaded: Any, sel: list[int]) -> dict[str, Any] | None:
+    """L9.700: where the loaded picture sits in the EXR plane, for Save Video's "from Load": {canvas, display} as
+    (x, y, width, height), canvas None with the reason when no single window describes it. None for other sources."""
+    src = loaded.source
+    files = tuple(getattr(src, "files", ()) or ())
+    picked = [files[i] for i in dict.fromkeys(sel) if 0 <= i < len(files)]
+    if not picked or os.path.splitext(picked[0])[1].lower() != ".exr":
+        return None
+    from .exr import read_windows
+    part = int(getattr(src, "part", 0) or 0)
+    first = read_windows(files[0], part)
+    out: dict[str, Any] = {"canvas": None, "display": list(first.display), "why": None}
+    canvas = tuple(getattr(src, "canvas", ()) or ())
+    if loaded.is_cropped or loaded.is_scaled:
+        out["why"] = "Load cropped or resized the picture"
+    elif canvas:
+        out["canvas"] = list(canvas)
+    else:
+        datas = {read_windows(f, part).data for f in picked}
+        if len(datas) == 1:
+            out["canvas"] = list(datas.pop())
+        else:
+            out["why"] = ("the frames have different data windows and Load read each one alone (set exr_window to "
+                          "display window or display + overscan)")
+    return out
+
+
 def record(raw: Any, loaded: Any) -> dict[str, Any]:
     """video_info["c2c_source"] for the first LOADED source frame (before any handle Load adds)."""
     sel = list(loaded.selected_indices())
@@ -183,6 +243,19 @@ def record(raw: Any, loaded: Any) -> dict[str, Any]:
     if meta["timecode"] and rec["exact"]:
         rec["timecode"] = tc_add(meta["timecode"], int(first_index), float(raw.fps))
         rec["source_timecode"] = meta["timecode"]
+    if raw.source.kind != "file":
+        try:
+            exr = _exr_record(loaded, sel)
+        except Exception as exc:  # noqa: BLE001 - as above: a bonus; Save then says it has no window
+            exr = {"canvas": None, "display": None, "why": f"the EXR headers could not be read ({exc})"}
+        if exr is not None:
+            rec["exr"] = exr
+        try:
+            camera = camera_header([raw.source.files[i] for i in sel if 0 <= i < len(raw.source.files)])
+        except Exception:  # noqa: BLE001 - no OpenImageIO or an unreadable header: nothing to carry
+            camera = None
+        if camera is not None:
+            rec["camera"] = camera
     return rec
 
 
